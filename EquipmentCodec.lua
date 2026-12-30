@@ -81,13 +81,36 @@ end
 local codec=C_EncodingUtil
 local native=codec and codec.SerializeCBOR and codec.DeserializeCBOR
 
+-- Version 3 also compresses each block, to about a sixth of its size. A "Z" in
+-- front marks a compressed block. A plain one holds a table and never starts so.
+local method=Enum and Enum.CompressionMethod and Enum.CompressionMethod.Deflate or 0
+local compress=native and codec.CompressString and codec.DecompressString and true or false
+local MARK="Z"
+local function packed(data) return data:sub(1,1)==MARK end
+local function expand(data)
+    if not packed(data) then return data end
+    assert(codec and codec.DecompressString,"Compressed equipment data needs a newer client")
+    local plain=codec.DecompressString(data:sub(2),method)
+    assert(type(plain)=="string" and #plain>0,"Unreadable compressed equipment data")
+    return plain
+end
+-- Returns the block itself when compressing fails, does not help or does not
+-- give back exactly the same data.
+local function squeeze(data)
+    if not compress or packed(data) or #data<256 then return data end
+    local ok,small=pcall(codec.CompressString,data,method)
+    if not ok or type(small)~="string" or #small+1>=#data then return data end
+    small=MARK..small
+    local same,plain=pcall(expand,small)
+    return same and plain==data and small or data
+end
 local function encode(value)
     local data=codec.SerializeCBOR(value)
     assert(type(data)=="string" and #data>0,"Equipment encoding failed")
-    return data
+    return squeeze(data)
 end
 local function decode(data)
-    local t=codec.DeserializeCBOR(data)
+    local t=codec.DeserializeCBOR(expand(data))
     assert(type(t)=="table","Unreadable equipment page")
     return t
 end
@@ -110,4 +133,5 @@ end
 ForeverQOLScoring.equipmentCodec={
     packLegacy=packLibrary, unpackLegacy=unpackLibrary, native=native,
     encode=encode, decode=decode, chunks=chunks, metadata=metadata,
+    compress=compress, squeeze=squeeze, packed=packed,
 }

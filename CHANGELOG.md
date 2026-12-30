@@ -1,3 +1,11 @@
+# 0.1.410 - Sharper FQ bar, much smaller save file
+
+- FQ bar: a new set of matching icons, sharper text and lines, and more room between the parts. It sits right against the top of the screen.
+- FQ bar: experience disappears at the highest level, and values that are not known yet are dimmed.
+- The saved gear and prices of FQ Upgrades take about a sixth of the space, so the game has much less to read and write at login and logout. Nothing is lost. Older versions of Forever QOL cannot open the smaller library.
+- New option "Close dungeon trackers of other addons": keeps the trackers of Dungeon Journal and OneForAll closed, so only the Forever QOL boss screen opens. Off until you tick it, under Maps & Routes or in /fqsetup.
+- Setup: the FQ bar has a page of its own with a preview, an on and off switch and four sizes. The short setup shows it too.
+
 # 0.1.409 - Blackrock Depths route, fewer junk selling conflicts
 
 - New ready-made route: Blackrock Depths, from the entrance to Lord Incendius, Magmus and Emperor Dagran Thaurissan. After Lord Incendius it drops to the floor below, with no way back up. The other bosses are not on it yet.

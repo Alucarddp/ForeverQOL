@@ -1,5 +1,5 @@
 local bar=CreateFrame("Button","ForeverQOLStatusBar",UIParent)
-bar:SetPoint("TOP",UIParent,"TOP",0,-1)
+bar:SetPoint("TOP",UIParent,"TOP",0,0)
 bar:SetSize(52,10)
 bar:EnableMouse(true)
 bar:RegisterForClicks("RightButtonUp")
@@ -35,6 +35,14 @@ function ForeverQOLSetBarAppearance(key,value)
     ForeverQOLRefreshStatusBar()
 end
 local sizes={}
+-- The size of one real screen pixel in a frame's own units. Lines, icons and
+-- letters that start or end between two pixels look blurred.
+local function pixelOf(frame)
+    local height
+    if GetPhysicalScreenSize then height=select(2,GetPhysicalScreenSize()) end
+    if type(height)~="number" or height<=0 then height=768 end
+    return 768/height/frame:GetEffectiveScale()
+end
 local background=bar:CreateTexture(nil,"BACKGROUND")
 background:SetPoint("TOPLEFT")
 background:SetPoint("TOPRIGHT")
@@ -46,16 +54,21 @@ local function trimLine()
     line:SetColorTexture(.58,.46,.28,.68)
     return line
 end
+local trims={}
 for _,corner in ipairs({"TOPLEFT","TOPRIGHT"}) do
     local edge=trimLine()
-    edge:SetWidth(1)
-    edge:SetPoint(corner:gsub("TOP","BOTTOM"),bar,corner:gsub("TOP","BOTTOM"),0,1)
-    edge:SetPoint(corner,bar,corner,0,-1)
+    edge:SetPoint(corner:gsub("TOP","BOTTOM"),bar,corner:gsub("TOP","BOTTOM"))
+    edge:SetPoint(corner,bar,corner)
+    trims[#trims+1]=edge
 end
 local text=bar:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 text:SetPoint("TOPLEFT",8,-4)
 local accent=trimLine()
-accent:SetPoint("TOPLEFT"); accent:SetPoint("TOPRIGHT"); accent:SetHeight(1)
+accent:SetPoint("TOPLEFT"); accent:SetPoint("TOPRIGHT")
+local base=trimLine()
+base:SetPoint("BOTTOMLEFT",background); base:SetPoint("BOTTOMRIGHT",background); base:SetAlpha(.5)
+local pinDivider=bar:CreateTexture(nil,"ARTWORK")
+pinDivider:SetColorTexture(.66,.56,.38,.5)
 bar:Hide()
 
 local function numeric(value)
@@ -130,7 +143,7 @@ for i=1,19 do
     divisions[i]=tick
 end
 local function alignDivisions(row)
-    local pixel=1/row:GetEffectiveScale()
+    local pixel=pixelOf(row)
     local width=row:GetWidth()
     highlight:SetHeight(pixel); shadow:SetHeight(pixel); tip:SetWidth(pixel)
     for i,tick in ipairs(divisions) do
@@ -190,7 +203,7 @@ for i=1,19 do
     repTicks[i]=tick
 end
 local function alignRep(row)
-    local pixel=1/row:GetEffectiveScale()
+    local pixel=pixelOf(row)
     local width=row:GetWidth()
     local height=row:GetHeight()
     repTip:SetWidth(2*pixel)
@@ -349,8 +362,14 @@ local function updatePins(offset,pins)
                 button:SetScript("OnLeave",function() GameTooltip:Hide() end)
                 shortcuts[name]=button
             end
-            button.icon:SetTexture(obj.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-            button:SetSize(sizes.icon+sizes.spacing,sizes.height); button.icon:SetSize(sizes.icon,sizes.icon)
+            local art=obj.icon or "Interface\\Icons\\INV_Misc_QuestionMark"
+            button.icon:SetTexture(art)
+            -- No "TRILINEAR" filter here: with a game icon it crashes the client.
+            -- Game icons have a frame of their own that turns to mud at this size.
+            if type(obj.iconCoords)=="table" and #obj.iconCoords>=4 then button.icon:SetTexCoord(unpack(obj.iconCoords))
+            elseif type(art)=="number" or tostring(art):lower():find("^interface[\\/]icons[\\/]") then button.icon:SetTexCoord(.08,.92,.08,.92)
+            else button.icon:SetTexCoord(0,1,0,1) end
+            button:SetSize(sizes.icon+2*sizes.pad,sizes.height); button.icon:SetSize(sizes.icon,sizes.icon)
             button:ClearAllPoints(); button:SetPoint("TOPLEFT",offset,0); button:Show()
             offset=offset+button:GetWidth()
         end
@@ -404,11 +423,8 @@ local xpFields={
     {"kills","Kills to level",true},{"gains","Estimated XP gains"},{"earned","Session XP"},{"rate","Session XP/hour"},
     {"eta","Time to level"},{"time","Session time"},
 }
-local xpIcons={
-    remaining="XPProgress", percent="Achievement_Level_10", rested="Spell_Nature_Sleep",
-    kills="Ability_Hunter_SniperShot", gains="INV_Sword_04", earned="INV_Misc_Book_09", rate="Ability_Rogue_Sprint",
-    eta="INV_Misc_PocketWatch_01", time="INV_Misc_Hourglass_01",
-}
+local xpIcons={}
+for _,field in ipairs(xpFields) do xpIcons[field[1]]=true end
 local function clockDuration(seconds)
     seconds=math.floor(seconds)
     local hours=math.floor(seconds/3600)
@@ -423,6 +439,18 @@ local function xpEnabled(field)
     local value=xpOptions()[field[1]]
     if value==nil then return field[3]==true end
     return value
+end
+-- Nothing left to earn: at the highest level, or with experience switched off.
+local function xpDone()
+    local function yes(fn)
+        if type(fn)~="function" then return false end
+        local ok,value=pcall(fn)
+        return ok and (not issecretvalue or not issecretvalue(value)) and value==true
+    end
+    if yes(IsPlayerAtEffectiveMaxLevel) or yes(IsXPUserDisabled) then return true end
+    local highest=GetMaxPlayerLevel and GetMaxPlayerLevel()
+    local level=UnitLevel("player")
+    return numeric(highest) and highest>0 and numeric(level) and level>=highest
 end
 local function xpValues(xp,cap)
     local remaining=math.max(0,cap-xp)
@@ -736,8 +764,8 @@ local function statCell(key)
     local cell=CreateFrame("Button",nil,bar)
     cell.key=key
     cell.divider=cell:CreateTexture(nil,"ARTWORK")
-    cell.divider:SetSize(1,10); cell.divider:SetPoint("LEFT",0,0)
-    cell.divider:SetColorTexture(.66,.56,.38,.42)
+    cell.divider:SetPoint("LEFT",0,0)
+    cell.divider:SetColorTexture(.66,.56,.38,.5)
     local glow=cell:CreateTexture(nil,"HIGHLIGHT")
     glow:SetAllPoints(); glow:SetColorTexture(.8,.66,.39,.12)
     cell.label=cell:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -760,12 +788,13 @@ local function statCell(key)
     return cell
 end
 -- Reserve compact, font-measured slots so a ticking clock never moves its neighbors.
-local statArt={
-    money="Interface\\Icons\\INV_Misc_Coin_01", bags="Interface\\Icons\\INV_Misc_Bag_08",
-    gear="Interface\\Icons\\Trade_BlackSmithing", fps="Interface\\AddOns\\ForeverQOL\\Textures\\FPSMonitor",
-    ping="Interface\\AddOns\\ForeverQOL\\Textures\\NetworkMonitor", memory="Interface\\Icons\\INV_Gizmo_02",
-    loot="Interface\\Buttons\\UI-GroupLoot-Dice-Up",
-}
+-- One set of icons, drawn for this bar in two sizes: four rows of four.
+local statArt={}
+for i,key in ipairs({"remaining","percent","rested","kills","gains","earned","rate","eta",
+    "time","money","bags","gear","fps","ping","memory","loot"}) do
+    local column,row=(i-1)%4,math.floor((i-1)/4)
+    statArt[key]={column/4,(column+1)/4,row/4,(row+1)/4}
+end
 local lootKeys={[0]="freeforall","roundrobin","master","group","needbeforegreed","personalloot"}
 local lootNames={freeforall="Free for All",roundrobin="Round Robin",master="Master Loot",
     group="Group Loot",needbeforegreed="Need Before Greed",personalloot="Personal Loot"}
@@ -815,11 +844,26 @@ local measure=bar:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 measure:Hide()
 local function refresh()
     local scale=bar:GetEffectiveScale()
-    for key in pairs(limits) do sizes[key]=appearance(key)/scale end
+    local px=pixelOf(bar)
+    -- To whole pixels, so nothing is stretched over two half ones.
+    local function snap(v) return math.max(1,math.floor(v/px+.5))*px end
+    for key in pairs(limits) do sizes[key]=snap(appearance(key)/scale) end
     sizes.icon=math.min(sizes.height,sizes.icon)
     if appearance("preset")=="Custom" then
-        sizes.height=math.min(sizes.height,math.max(sizes.icon,sizes.font)+2/scale)
+        sizes.height=math.min(sizes.height,snap(math.max(sizes.icon,sizes.font)+6/scale))
     end
+    -- The icon needs as many pixels above it as below.
+    if math.floor((sizes.height-sizes.icon)/px+.5)%2==1 then sizes.height=sizes.height+px end
+    sizes.pad=snap((appearance("spacing")/2+2)/scale)
+    local gap=snap(4/scale)
+    local line=snap(sizes.height*.5)
+    if math.floor((sizes.height-line)/px+.5)%2==1 then line=line+px end
+    if sizes.px~=px then
+        sizes.px=px
+        accent:SetHeight(px); base:SetHeight(px); pinDivider:SetWidth(px)
+        for _,edge in ipairs(trims) do edge:SetWidth(px) end
+    end
+    local sheet="Interface\\AddOns\\ForeverQOL\\Textures\\StatusIcons"..(sizes.icon/px>30 and 64 or 32)
     if sizes.font~=measure.lastSize then
         measure:SetFont(STANDARD_TEXT_FONT,sizes.font,""); measure.lastSize=sizes.font
     end
@@ -827,18 +871,20 @@ local function refresh()
     xpRow:SetHeight(sizes.xp); repRow:SetHeight(sizes.rep)
     local visible={}
     local previousGroup
-    local offset=1/scale
+    local offset=gap
     local items,pins=options()
     local function add(key,value,metricName)
         if items[key]==false then return end
         local cell=statCell(key)
-        local art=statArt[key] or (key=="remaining" and "Interface\\AddOns\\ForeverQOL\\Textures\\XPProgress")
-            or (xpIcons[key] and "Interface\\Icons\\"..xpIcons[key])
+        local art=statArt[key]
         cell.icon:SetShown(art~=nil)
-        local left=sizes.spacing/2
+        local left=sizes.pad
         if art then
-            cell.icon:SetTexture(art,nil,nil,"LINEAR"); cell.icon:SetSize(sizes.icon,sizes.icon)
-            cell.icon:SetPoint("LEFT",left,0); left=left+sizes.icon+2/scale
+            cell.icon:SetTexture(sheet,nil,nil,"LINEAR"); cell.icon:SetTexCoord(unpack(art))
+            cell.icon:SetSize(sizes.icon,sizes.icon)
+            -- Nothing measured yet, such as kills to level before the first kill.
+            cell.icon:SetAlpha(value:find("--",1,true) and .45 or 1)
+            cell.icon:SetPoint("LEFT",left,0); left=left+sizes.icon+gap
         end
         cell.label:SetFont(STANDARD_TEXT_FONT,sizes.font,"")
         cell.label:SetWidth(0); cell.label:SetText(value)
@@ -852,20 +898,21 @@ local function refresh()
         local width=math.max(cell.shapeWidth,cell.label:GetStringWidth())
         cell.label:SetPoint("LEFT",left,0)
         cell.label:SetJustifyH("LEFT"); cell.label:SetWordWrap(false)
-        width=math.ceil(width+left+sizes.spacing/2)
+        width=math.ceil((width+left+sizes.pad)/px-.01)*px
         cell.metricName=metricName
         cell:SetSize(width,sizes.height); cell:ClearAllPoints(); cell:SetPoint("TOPLEFT",offset,0)
         local group=xpIcons[key] and "xp" or ((key=="fps" or key=="ping" or key=="memory") and "performance" or key)
         cell.divider:SetShown(appearance("separators") and previousGroup~=nil and previousGroup~=group)
+        cell.divider:SetSize(px,line)
         previousGroup=group
         cell:Show()
         visible[key]=true; offset=offset+width
     end
     local xp,cap=UnitXP("player"),UnitXPMax("player")
+    if xpDone() then xp,cap=nil,nil end
     if numeric(xp) and numeric(cap) and cap>0 then
         if items.tracker~=false then
             local values=xpValues(xp,cap)
-            local any=false
             for _,field in ipairs(xpFields) do
                 if xpEnabled(field) then
                     local key=field[1]
@@ -873,11 +920,9 @@ local function refresh()
                     if xpOptions().labels then
                         prefix=prefix..field[2].." "
                     end
-                    add(key,prefix.."|cff86da81"..values[key].."|r",field[2])
-                    any=true
+                    add(key,prefix..(values[key]=="--" and "|cff7d8791" or "|cff86da81")..values[key].."|r",field[2])
                 end
             end
-            if not any then add("tracker","XP") end
         end
     end
     -- Keep progress rows flush with the header.
@@ -973,8 +1018,12 @@ local function refresh()
     text:SetShown(not next(visible))
     if not next(visible) then text:SetText("ForeverQOL"); offset=text:GetStringWidth()+12 end
     local width=updatePins(offset,pins)
+    pinDivider:SetShown(appearance("separators") and width>offset and next(visible)~=nil)
+    pinDivider:SetHeight(line); pinDivider:SetPoint("LEFT",bar,"LEFT",offset,0)
     if repRow:IsShown() then width=math.max(width,repBadge:GetWidth()+100/scale) end
-    bar:SetSize(width+1/scale,sizes.height)
+    -- Centred on the screen, so an odd width would put everything half a pixel off.
+    local wide=math.ceil((width+gap)/px-.01)
+    bar:SetSize((wide+wide%2)*px,sizes.height)
     local bonus=GetXPExhaustion and GetXPExhaustion()
     rested:SetShown(xpRow:IsShown() and numeric(bonus) and bonus>0)
     if rested:IsShown() and numeric(cap) and cap>0 then rested:SetWidth(bar:GetWidth()*math.min(1,(xp+bonus)/cap)) end

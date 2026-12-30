@@ -27,10 +27,10 @@ local function forClasses(...)
 end
 -- One page per part. Every line can switch several settings that belong together.
 local parts={
-    {id="panel",name="FQ panel",icon="INV_Misc_PocketWatch_01",detail="Your stats in one slim bar at the top of your screen.",rows={
-        {"FQ panel","XP, gold, bag space, durability and FPS, always in sight.",{{"General","Compact status bar"}}},
-        {"XP bar","Experience progress in the panel.",{{"General","XP progress bar"}}},
-        {"Reputation bar","The faction you track, in the panel.",{{"General","Reputation progress bar"}}},
+    {id="panel",name="FQ bar",icon="INV_Misc_PocketWatch_01",detail="Your stats in one slim bar at the top of your screen.",rows={
+        {"Show the FQ bar","XP, gold, bag space, durability and FPS, always in sight.",{{"General","Compact status bar"}}},
+        {"XP bar","Experience progress under the FQ bar.",{{"General","XP progress bar"}}},
+        {"Reputation bar","The faction you track, under the FQ bar.",{{"General","Reputation progress bar"}}},
         {"Hide the standard bars","Hides the game's own XP and reputation bars.",{{"General","Hide standard XP and reputation bars"}}},
         {"Minimap button","Quick way to every Forever QOL window.",{{"General","Minimap button"}}},
         {"Party level-ups","Tells you when someone in your party gains a level.",{{"General","Notify me of party level-ups"}}},
@@ -99,8 +99,8 @@ local function changed()
 end
 local function arrowOnly()
     local keep,log=option("General","Minimap button"),option("Maps & Routes","Combat log in dungeons")
-    local arrow=arrowOption()
-    each(function(entry) if entry~=keep and entry~=log and entry~=arrow then assign(entry,false) end end)
+    local arrow,close=arrowOption(),option("Maps & Routes","Close dungeon trackers of other addons")
+    each(function(entry) if entry~=keep and entry~=log and entry~=arrow and entry~=close then assign(entry,false) end end)
     assign(arrow,true)
 end
 
@@ -127,11 +127,50 @@ local others={
             local api=OneForAll_API
             if not loaded("OneForAll") or type(api)~="table" or type(api.GetOption)~="function" then return end
             local ok,v=pcall(api.GetOption,"runTracker")
-            return ok and v==true
+            return ok and v==true and not ForeverQOLDB.closeOtherTrackers
         end,
         guide=true,
         on="Its dungeon tracker also shows the bosses.",off="Its dungeon tracker is off."},
 }
+-- Dungeon Journal hides its tracker for one run only when it is closed with the X, so
+-- it is back in the next dungeon. Its own setting "never" keeps it away. OneForAll's
+-- setting cannot be changed from outside, so its tracker is closed when it opens.
+local hooked
+local function closeOpen()
+    local f=_G.OneForAllRunTracker
+    if not ForeverQOLDB or not ForeverQOLDB.closeOtherTrackers or type(f)~="table" or type(f.HookScript)~="function" then return end
+    if not hooked then
+        hooked=true
+        f:HookScript("OnShow",function() C_Timer.After(0,closeOpen) end)
+    end
+    -- In combat its boss buttons cannot go along. It closes right after the fight.
+    if not combat() and f:IsShown() then f:Hide() end
+end
+local function closeOthers()
+    if not ForeverQOLDB then return end
+    local journal=others[1]
+    if ForeverQOLDB.closeOtherTrackers then
+        if journal.state() then journal.change(false); ForeverQOLDB.closedJournal=true end
+        closeOpen()
+    elseif ForeverQOLDB.closedJournal then
+        -- Give back only what was turned off here.
+        ForeverQOLDB.closedJournal=nil
+        if journal.state()==false then journal.change(true) end
+    end
+end
+function ns.CloseOtherTrackers(on)
+    ForeverQOLDB.closeOtherTrackers=on and true or nil
+    closeOthers()
+end
+local closer=CreateFrame("Frame")
+closer:RegisterEvent("PLAYER_ENTERING_WORLD")
+closer:RegisterEvent("PLAYER_REGEN_ENABLED")
+closer:SetScript("OnEvent",function(_,event)
+    if event=="PLAYER_REGEN_ENABLED" then closeOpen(); return end
+    -- The other addons open their tracker a moment after the loading screen.
+    closeOthers()
+    for _,wait in ipairs({2,6,15}) do C_Timer.After(wait,closeOthers) end
+end)
 -- How many other boss screens are on.
 local function doubles()
     local n=0
@@ -272,14 +311,48 @@ local function arrow(p,tall)
     end)
 end
 local previews={}
+-- The bar as it looks at the top of the screen, and a choice of sizes.
+local ICONS="Interface\\AddOns\\ForeverQOL\\Textures\\StatusIcons64"
 function previews.panel(p)
-    local bar=panel(p,18,-22,580,30)
-    for i,v in ipairs({{"XP","62%"},{"Gold","148"},{"Bags","23 free"},{"Durability","91%"},{"FPS","144"}}) do
-        text(bar,14+(i-1)*114,-8,112,ForeverQOLUIFontSmall,"|cff8fb4d8"..v[1].."|r  "..v[2],1,1,1):SetWordWrap(false)
+    local bar=CreateFrame("Frame",nil,p); bar:SetPoint("TOPLEFT",18,-14); bar:SetSize(580,30)
+    block(bar,"BACKGROUND",.075,.088,.094,.97):SetAllPoints()
+    for _,side in ipairs({"TOP","BOTTOM"}) do
+        local line=block(bar,"BORDER",.58,.46,.28,side=="TOP" and .8 or .4)
+        line:SetPoint(side.."LEFT"); line:SetPoint(side.."RIGHT"); line:SetHeight(1)
     end
-    local xp=block(p,"ARTWORK",.16,.21,.30); xp:SetPoint("TOPLEFT",19,-54); xp:SetSize(578,7)
-    local fill=block(p,"OVERLAY",.42,.36,.92); fill:SetPoint("TOPLEFT",19,-54); fill:SetSize(358,7)
-    text(p,18,-76,580,ForeverQOLUIFontSmall,"Your own panel changes as you click. Look at the top of your screen.",.70,.80,.92)
+    local x=12
+    -- Place in the icon sheet, text, colour, width.
+    for i,v in ipairs({{1,"62,400","86da81",88},{10,"148g 20s","ffd35c",100},{11,"23/60","b8da55",82},{12,"91%","ffffff",74},{13,"144 FPS","ffffff",96},{14,"32 ms","66dc81",80}}) do
+        local icon=bar:CreateTexture(nil,"ARTWORK"); icon:SetSize(18,18); icon:SetPoint("LEFT",x,0)
+        icon:SetTexture(ICONS,nil,nil,"LINEAR")
+        local column,row=(v[1]-1)%4,math.floor((v[1]-1)/4)
+        icon:SetTexCoord(column/4,(column+1)/4,row/4,(row+1)/4)
+        text(bar,x+24,-8,v[4]-26,ForeverQOLUIFontSmall,"|cff"..v[3]..v[2].."|r"):SetWordWrap(false)
+        if i>1 then local line=block(bar,"ARTWORK",.66,.56,.38,.5); line:SetSize(1,15); line:SetPoint("LEFT",x-8,0) end
+        x=x+v[4]
+    end
+    local logo=bar:CreateTexture(nil,"ARTWORK"); logo:SetSize(20,20); logo:SetPoint("RIGHT",-10,0)
+    logo:SetTexture("Interface\\AddOns\\ForeverQOL\\Textures\\FQLogo.blp")
+    local state=text(p,18,-50,580,ForeverQOLUIFontSmall,"",.70,.80,.92)
+    local sizes={}
+    for i,name in ipairs({"Slim","Compact","Balanced","Large"}) do
+        local b=button(p,name,112,function()
+            if combat() then return end
+            assign(option("General","Compact status bar"),true)
+            ForeverQOLSetBarAppearance("preset",name); refresh()
+        end)
+        b:SetPoint("TOPLEFT",18+(i-1)*120,-72)
+        sizes[name]=b
+    end
+    return function()
+        local entry=option("General","Compact status bar")
+        local on=entry~=nil and value(entry)
+        bar:SetAlpha(on and 1 or .35)
+        state:SetText(on and "The bar is on. Look at the top of your screen, and pick a size:"
+            or "The bar is off. Tick \"Show the FQ bar\" below, or pick a size to turn it on:")
+        local now=on and ForeverQOLBarAppearance("preset")
+        for name,b in pairs(sizes) do b:SetText(name==now and "|cffffd84a"..name.."|r" or name) end
+    end
 end
 function previews.travel(p)
     text(p,18,-18,400,ForeverQOLUIFontBody,"Stormwind to Ironforge",1,.82,.25)
@@ -342,8 +415,9 @@ local function go(id)
 end
 local function choose(which)
     path=which
-    order={"welcome","dungeon"}
-    if which=="custom" then for _,part in ipairs(parts) do order[#order+1]=part.id end end
+    -- The FQ bar comes along in the short setup too: it is off until someone picks it.
+    order={"welcome","dungeon",parts[1].id}
+    if which=="custom" then for i=2,#parts do order[#order+1]=parts[i].id end end
     order[#order+1]="ready"
 end
 local function page(id,name,icon)
@@ -399,12 +473,16 @@ local function dungeon()
     local p=page("dungeon","Dungeon route","INV_Misc_Map_01")
     heading(p,"Dungeon route","|cffffd84aDouble-click a boss|r on the boss screen, and the arrow leads you there and on from boss to boss.")
     arrow(panel(p,0,-68,616,112))
-    local own=check(p,0,-188,616,"Boss screen and dungeon arrow","Opens by itself when you enter a dungeon.",
+    local own=check(p,0,-184,616,"Boss screen and dungeon arrow","Opens by itself when you enter a dungeon.",
         function() local e=arrowOption() return e and value(e) or false end,function(on) assign(arrowOption(),on) end)
     p.updates[1]=own.refresh
-    text(p,6,-238,604,ForeverQOLUIFontSmall,"|cff82e7c0Ready to use:|r Scholomance, Stratholme and Lower Blackrock Spire. Clear any other dungeon once, and the arrow knows the way next time.",.74,.83,.94)
-    text(p,0,-284,610,ForeverQOLUIFontSection,"Boss screens of other addons",.93,.97,1)
-    local hint=text(p,0,-310,610,ForeverQOLUIFontBody)
+    text(p,6,-230,604,ForeverQOLUIFontSmall,"|cff82e7c0Ready to use:|r Scholomance, Stratholme, Blackrock Spire, Dire Maul, Stormwind Stockade, and Blackrock Depths up to the Emperor. Clear any other dungeon once, and the arrow knows the way next time.",.74,.83,.94)
+    text(p,0,-272,250,ForeverQOLUIFontSection,"Boss screens of other addons",.93,.97,1)
+    local hint=text(p,256,-275,360,ForeverQOLUIFontSmall)
+    local function closing() return option("Maps & Routes","Close dungeon trackers of other addons") end
+    local auto=check(p,0,-292,616,"Keep them closed for me","They no longer open by themselves in a dungeon. Loot lists and other windows keep working.",
+        function() local e=closing() return e and value(e) or false end,function(on) assign(closing(),on) end)
+    p.updates[3]=auto.refresh
     local rows={}
     for i,o in ipairs(others) do
         local r=panel(p,0,-340-(i-1)*62,616,56)
@@ -418,18 +496,21 @@ local function dungeon()
         rows[i]=r
     end
     p.updates[2]=function()
-        local at,on=0,0
+        local at,on,any=0,0,false
         for i,o in ipairs(others) do
             local state=o.state()
+            if state~=nil then any=true end
             local r=rows[i]
             r:SetShown(state~=nil)
             if state~=nil then
                 r:ClearAllPoints(); r:SetPoint("TOPLEFT",0,-340-at*62)
                 at=at+1; if state then on=on+1 end
+                r.act:SetShown(not ForeverQOLDB.closeOtherTrackers)
                 r.detail:SetText((state and "|cffffb84a" or "|cff82e7c0")..(state and o.on or o.off).."|r")
                 r.act:SetText(o.guide and (state and "Show me the setting" or "Open its settings") or state and "Turn it off" or "Turn it on again")
             end
         end
+        auto:SetShown(any)
         hint:SetText(at==0 and "None found. You're all set."
             or on==0 and "All off. You see one boss screen."
             or "Two boss screens get in each other's way. Turn off the others.")
@@ -438,7 +519,7 @@ end
 local function feature(part)
     local p=page(part.id,part.name,part.icon)
     heading(p,part.name,part.detail)
-    previews[part.id](panel(p,0,-54,616,108))
+    p.updates[1]=previews[part.id](panel(p,0,-54,616,108))
     local list={}
     for _,f in ipairs(part.rows) do
         if (not f[4] or f[4]()) and option(f[3][1][1],f[3][1][2]) then

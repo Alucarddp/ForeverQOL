@@ -68,6 +68,7 @@ local options={
         option("Boat docks and shipping routes",flag("boatDocks"),toggle("boatDocks","ForeverQOLToggleDocks")),
         option("Blue player map marker",flag("highResolutionPlayerMarker"),toggle("highResolutionPlayerMarker","ForeverQOLTogglePlayerMarker")),
         option("Dungeon boss screen",flag("dungeonPanel"),toggle("dungeonPanel","ForeverQOLToggleDungeonPanel")),
+        option("Close dungeon trackers of other addons",function() return ForeverQOLDB.closeOtherTrackers==true end,function(v) if ns.CloseOtherTrackers then ns.CloseOtherTrackers(v) end end,"Keeps the dungeon trackers of Dungeon Journal and OneForAll closed, so only the Forever QOL boss screen opens. Their loot lists and other windows keep working."),
         option("Combat log in dungeons",function() return ForeverQOLDB.dungeonLog==true end,function(v) if ns.DungeonLog then ns.DungeonLog.set(v) end end,"Starts /combatlog by itself when you enter a dungeon and stops it a few minutes after you leave. The files are saved in the game's Logs folder and can grow large."),
     },
     ["Gold & Farming"]={},

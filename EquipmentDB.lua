@@ -445,7 +445,7 @@ local chunks,metadata=codec.chunks,codec.metadata
 local function savePages()
     local probe=decode(encode({[1]=1,[16]=16,flag=true}))
     assert(probe[1]==1 and probe[16]==16 and probe.flag,"Unsupported mixed equipment fields")
-    local out={packed=2,build=build,pages={},markets={},base=chunks(db.base),pending=chunks(db.pending),
+    local out={packed=codec.compress and 3 or 2,build=build,pages={},markets={},base=chunks(db.base),pending=chunks(db.pending),
         meta=metadata(db,{base=true,pending=true,markets=true,items=true})}
     for name,b in pairs(db.markets) do
         out.markets[name]={meta=metadata(b,{quotes=true}),quotes=chunks(b.quotes)}
@@ -564,6 +564,23 @@ local function openPages(saved)
     D.blockCount=nil
     return root
 end
+-- Pages saved by an older version are compressed one at a time while playing. A
+-- page that cannot be compressed stays as it is and keeps working.
+local function compact()
+    if not codec.compress then return end
+    local todo={}
+    for _,page in ipairs(pages) do
+        if #page.data>=256 and not codec.packed(page.data) then todo[#todo+1]=page end
+    end
+    if #todo==0 then return end
+    schedule("compact",function()
+        for _,page in ipairs(todo) do
+            page.data=codec.squeeze(page.data)
+            page.index=codec.squeeze(page.index)
+            yield()
+        end
+    end)
+end
 local function init(decoded,paged)
     if db or D.error or (jobs.load and not decoded) then return end
     P=ForeverQOLDB.upgradeOptions or {}
@@ -573,7 +590,7 @@ local function init(decoded,paged)
     D.cancelled=P.cancelled
     begin()
     local saved=decoded or ForeverQOLDB.equipmentLibrary
-    if not decoded and type(saved)=="table" and saved.packed==2 then
+    if not decoded and type(saved)=="table" and (saved.packed==2 or saved.packed==3) then
         schedule("load",function() init(openPages(saved),true) end)
         return
     end
@@ -596,6 +613,8 @@ local function init(decoded,paged)
     db.base=db.base or {}
     setupBuild()
     book=marketBook(market())
+    -- The scans of the first versions are in the library since an earlier session.
+    if db.legacyImported and paged then ForeverQOLDB.auctionSnapshots,ForeverQOLDB.auctionBrowseQuotes=nil,nil end
     D.library=db
     D.records=db.items
     D.book=book
@@ -648,6 +667,7 @@ local function init(decoded,paged)
             D.revision=D.revision+1
             if D.changed then D.changed() end
         end
+        compact()
     end)
 end
 
@@ -958,7 +978,8 @@ local function tick(self,dt)
     elseif jobs.browse then name="browse"
     elseif jobs.items then name="items"
     elseif jobs.rank then name="rank"
-    elseif jobs.size then name="size" end
+    elseif jobs.size then name="size"
+    elseif jobs.compact then name="compact" end
     if not name then
         if not waiting then
             D.finish()
