@@ -78,6 +78,66 @@ function ForeverQOLBlueBand(t,active)
         t:SetGradient("HORIZONTAL",CreateColor(r,g,b),CreateColor(.075,.118,.18))
     else t:SetColorTexture(r,g,b,1) end
 end
+-- A thin progress line: flat track, a fill that brightens towards the end, a lit tip.
+function ForeverQOLStyleProgress(bar,r,g,b)
+    if not bar.fqTip then
+        bar:SetStatusBarTexture(white)
+        local track=bar:CreateTexture(nil,"BACKGROUND")
+        track:SetAllPoints(); track:SetColorTexture(.03,.045,.07,1)
+        local fill=bar:GetStatusBarTexture()
+        bar.fqTip=bar:CreateTexture(nil,"OVERLAY"); bar.fqTip:SetWidth(2)
+        bar.fqTip:SetPoint("TOPRIGHT",fill,"TOPRIGHT"); bar.fqTip:SetPoint("BOTTOMRIGHT",fill,"BOTTOMRIGHT")
+    end
+    bar.fqTip:SetColorTexture(math.min(1,r*.5+.5),math.min(1,g*.5+.5),math.min(1,b*.5+.5),1)
+    bar:SetStatusBarColor(r,g,b)
+    local fill=bar:GetStatusBarTexture()
+    if fill and fill.SetGradient and CreateColor then
+        bar:SetStatusBarColor(1,1,1)
+        fill:SetGradient("HORIZONTAL",CreateColor(r*.45,g*.45,b*.45,1),CreateColor(r,g,b,1))
+    end
+end
+-- Input boxes in the colours of the buttons. Call it after setting the box's scripts.
+function ForeverQOLStyleInput(box)
+    if box.fqInput then return end
+    box.fqInput=true
+    for _,key in ipairs({"Left","Middle","Right"}) do
+        if type(box[key])=="table" and box[key].SetAlpha then box[key]:SetAlpha(0) end
+    end
+    local back=box:CreateTexture(nil,"BACKGROUND",nil,1)
+    back:SetPoint("TOPLEFT",-6,0); back:SetPoint("BOTTOMRIGHT",3,0); back:SetColorTexture(.025,.04,.065,1)
+    local lines={}
+    for i=1,4 do
+        local t=box:CreateTexture(nil,"BORDER"); lines[i]=t
+        if i==1 then t:SetPoint("TOPLEFT",back); t:SetPoint("TOPRIGHT",back); t:SetHeight(1)
+        elseif i==2 then t:SetPoint("BOTTOMLEFT",back); t:SetPoint("BOTTOMRIGHT",back); t:SetHeight(1)
+        elseif i==3 then t:SetPoint("TOPLEFT",back); t:SetPoint("BOTTOMLEFT",back); t:SetWidth(1)
+        else t:SetPoint("TOPRIGHT",back); t:SetPoint("BOTTOMRIGHT",back); t:SetWidth(1) end
+    end
+    local function paint(on) for _,t in ipairs(lines) do if on then t:SetColorTexture(.64,.89,1,1) else t:SetColorTexture(.36,.47,.60,1) end end end
+    paint(false)
+    box:HookScript("OnEditFocusGained",function() paint(true) end)
+    box:HookScript("OnEditFocusLost",function() paint(false) end)
+end
+-- The blue outline around something that is only shown to choose its place.
+function ForeverQOLExampleOutline(owner,left,top,right,bottom,size,what,above)
+    local f=CreateFrame("Frame",nil,owner)
+    f:SetPoint("TOPLEFT",left,top); f:SetPoint("BOTTOMRIGHT",right,bottom); f:EnableMouse(false)
+    for i=1,4 do
+        local t=f:CreateTexture(nil,"OVERLAY"); t:SetColorTexture(.40,.80,1,.9)
+        if i==1 then t:SetPoint("TOPLEFT"); t:SetPoint("TOPRIGHT"); t:SetHeight(2)
+        elseif i==2 then t:SetPoint("BOTTOMLEFT"); t:SetPoint("BOTTOMRIGHT"); t:SetHeight(2)
+        elseif i==3 then t:SetPoint("TOPLEFT"); t:SetPoint("BOTTOMLEFT"); t:SetWidth(2)
+        else t:SetPoint("TOPRIGHT"); t:SetPoint("BOTTOMRIGHT"); t:SetWidth(2) end
+    end
+    local tab=f:CreateTexture(nil,"ARTWORK"); tab:SetColorTexture(.05,.20,.32,.95)
+    f.label=f:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    f.label:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",size or 12,"")
+    f.label:SetTextColor(.80,.94,1); if above then f.label:SetPoint("BOTTOM",f,"TOP",0,3) else f.label:SetPoint("TOP",f,"BOTTOM",0,-3) end
+    tab:SetPoint("TOPLEFT",f.label,"TOPLEFT",-6,3); tab:SetPoint("BOTTOMRIGHT",f.label,"BOTTOMRIGHT",6,-3)
+    function f:Mark(locked) self.label:SetText((what or "Example")..(locked and " - locked in place" or " - drag me")); self:Show() end
+    f:Hide()
+    return f
+end
 function ForeverQOLFitWindow(frame,width,height)
     local w,h=UIParent:GetWidth(),UIParent:GetHeight()
     if type(w)=="number" and type(h)=="number" and w>32 and h>32 then
@@ -123,26 +183,12 @@ end
 
 -- Original antialiased icons in a static, power-of-two atlas.
 local settingsIcons={General=0,Buffing=1,Bags=2,["Group Finder"]=3,["Maps & Routes"]=4,
-    ["Travel Timers"]=5,Professions=6,Tooltips=7,Combat=8,["Character Export"]=9,About=9,Reset=10,Close=11,Diamond=12}
+    ["Travel Timers"]=5,Professions=6,Tooltips=7,Combat=8,["Character Export"]=9,About=9,Reset=10,Close=11,Diamond=12,
+    Dungeons=13,["FQ Upgrades"]=14,["Gold & Farming"]=15}
 function ForeverQOLCreateSettingsIcon(parent,name,size)
     local index=settingsIcons[name] or 0
     local icon=parent:CreateTexture(nil,"ARTWORK")
     icon:SetSize(size or 24,size or 24)
-    if name=="FQ Upgrades" then
-        icon:SetTexture("Interface\\Icons\\INV_Chest_Plate04")
-        icon:SetTexCoord(.08,.92,.08,.92)
-        return icon
-    end
-    if name=="Gold & Farming" then
-        icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
-        icon:SetTexCoord(.08,.92,.08,.92)
-        return icon
-    end
-    if name=="Dungeons" then
-        icon:SetTexture("Interface\\Icons\\INV_Misc_Bone_HumanSkull_01")
-        icon:SetTexCoord(.08,.92,.08,.92)
-        return icon
-    end
     icon:SetTexture(root.."SettingsIcons.tga",nil,nil,"LINEAR")
     local x,y=index%8,math.floor(index/8)
     icon:SetTexCoord(x/8,(x+1)/8,y/2,(y+1)/2)

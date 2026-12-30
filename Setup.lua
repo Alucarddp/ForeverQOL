@@ -28,7 +28,7 @@ end
 -- One page per part. Every line can switch several settings that belong together.
 local parts={
     {id="panel",name="FQ bar",icon="INV_Misc_PocketWatch_01",detail="Your stats in one slim bar at the top of your screen.",rows={
-        {"Show the FQ bar","XP, gold, bag space, durability and FPS, always in sight.",{{"General","Compact status bar"}}},
+        {"Show the FQ bar","XP, gold, bag space, durability and FPS, always in sight.",{{"General","FQ bar"}}},
         {"XP bar","Experience progress under the FQ bar.",{{"General","XP progress bar"}}},
         {"Reputation bar","The faction you track, under the FQ bar.",{{"General","Reputation progress bar"}}},
         {"Hide the standard bars","Hides the game's own XP and reputation bars.",{{"General","Hide standard XP and reputation bars"}}},
@@ -36,7 +36,7 @@ local parts={
         {"Party level-ups","Tells you when someone in your party gains a level.",{{"General","Notify me of party level-ups"}}},
     }},
     {id="travel",name="Flight paths and maps",icon="Ability_Mount_Wyvern_01",detail="Know how long you fly, and where to go next.",rows={
-        {"Flight timer","A bar with the time left until you land.",{{"Travel Timers","Show ForeverQOL flight bar"}}},
+        {"Flight timer","A bar with the time left until you land.",{{"Travel Timers","Flight bar"}}},
         {"Skip flight master talk","Opens the flight map right away.",{{"Travel Timers","Skip flight master dialogue"}}},
         {"Zone entrances","Arrows on the map where paths lead into the next zone.",{{"Maps & Routes","Zone entrance arrows"}}},
         {"Boats","Docks and shipping routes on the map.",{{"Maps & Routes","Boat docks and shipping routes"}}},
@@ -338,14 +338,14 @@ function previews.panel(p)
     for i,name in ipairs({"Slim","Compact","Balanced","Large"}) do
         local b=button(p,name,112,function()
             if combat() then return end
-            assign(option("General","Compact status bar"),true)
+            assign(option("General","FQ bar"),true)
             ForeverQOLSetBarAppearance("preset",name); refresh()
         end)
         b:SetPoint("TOPLEFT",18+(i-1)*120,-72)
         sizes[name]=b
     end
     return function()
-        local entry=option("General","Compact status bar")
+        local entry=option("General","FQ bar")
         local on=entry~=nil and value(entry)
         bar:SetAlpha(on and 1 or .35)
         state:SetText(on and "The bar is on. Look at the top of your screen, and pick a size:"

@@ -183,6 +183,7 @@ end
 function A.open(heading)
     if not f then build() end
     A.sample=nil
+    if A.outline then A.outline:Hide() end
     f:SetFrameStrata("HIGH")
     title:SetText(heading or "")
     f:Show()
@@ -221,6 +222,7 @@ end
 function A.close()
     halt()
     A.sample=nil
+    if A.outline then A.outline:Hide() end
     A.clear()
     if f then f:Hide() end
 end
@@ -244,13 +246,17 @@ function A.words(v)
     return (w=="short" or w=="distance" or w=="none") and w or "all"
 end
 function A.locked(v)
-    if v~=nil then saved().locked=v and true or nil end
+    if v~=nil then
+        saved().locked=v and true or nil
+        if A.sample then A.outline:Mark(v) end
+    end
     return saved().locked==true
 end
 function A.reset()
     local db=saved()
     db.x,db.y,db.scale,db.locked,db.alpha,db.color,db.words=nil,nil,nil,nil,nil,nil,nil
     if f then place();look() end
+    if A.sample then A.outline:Mark(false) end
 end
 -- An example to set up its place and look with, anywhere. A real arrow goes first.
 function A.preview(on)
@@ -260,6 +266,8 @@ function A.preview(on)
     A.aim(0,"route")
     A.say("Darkmaster Gandling","125 yd","Going up")
     A.sample=true
+    A.outline=A.outline or ForeverQOLExampleOutline(f,58,4,-58,18,16,"Arrow")
+    A.outline:Mark(A.locked())
     -- Above our settings window, which stands in the DIALOG layer.
     f:SetFrameStrata("FULLSCREEN")
 end

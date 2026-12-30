@@ -268,12 +268,12 @@ local function coins(value,round)
     if not value then return "--" end
     local n=math.floor(math.abs(value))
     local g,s,c=math.floor(n/10000),math.floor(n/100)%100,n%100
-    local function part(amount,unit,color) return ("%d|cff%s%s|r"):format(amount,color,unit) end
+    local function part(amount,unit,color,second) return (second and "%02d|cff%s%s|r" or "%d|cff%s%s|r"):format(amount,color,unit) end
     local out
     if g>=100 then out=part(g,"g","ffd24a")
     elseif g>=10 and round then out=part(g,"g","ffd24a")
-    elseif g>0 then out=part(g,"g","ffd24a").." "..part(s,"s","c3ccd8")
-    elseif s>0 then out=part(s,"s","c3ccd8").." "..part(c,"c","dd9a66")
+    elseif g>0 then out=part(g,"g","ffd24a").." "..part(s,"s","c3ccd8",true)
+    elseif s>0 then out=part(s,"s","c3ccd8").." "..part(c,"c","dd9a66",true)
     else out=part(c,"c","dd9a66") end
     return (value<0 and "-" or "")..out
 end
@@ -334,8 +334,8 @@ local function goldCards(panel,text,open)
         rect("ARTWORK",106,49,252,3,.16,.22,.30,1)
         b.bar=rect("OVERLAY",106,49,252,3,.98,.76,.32,1)
         b.rate=label(106,58,80,"LEFT","GameFontHighlightSmall")
-        b.clear=label(186,58,96,"CENTER","GameFontHighlightSmall")
-        b.total=label(282,58,76,"RIGHT","GameFontHighlightSmall")
+        b.clear=label(182,58,90,"CENTER","GameFontHighlightSmall")
+        b.total=label(268,58,90,"RIGHT","GameFontHighlightSmall")
         b:SetScript("OnEnter",tooltip)
         b:SetScript("OnLeave",function() GameTooltip:Hide() end)
         b:SetScript("OnClick",function(self)
@@ -987,6 +987,7 @@ function ForeverQOLBuildFarmingPage(page, card, text, action, selector, switch, 
     threshold:SetNumeric(true); threshold:SetMaxLetters(3)
     threshold:SetScript("OnEnterPressed", saveThreshold)
     threshold:SetScript("OnEscapePressed", function(self) self:ClearFocus(); self:SetText(tostring(F.get("idleSeconds"))) end)
+    ForeverQOLStyleInput(threshold)
     notice(settingsCard, "seconds (15-600)", 216,-186,131)
     action(settingsCard, "Save threshold", 347,-179,135,function() saveThreshold(threshold) end,page)
     notice(settingsCard, "Open a vendor while holding Shift to bypass automatic junk selling for that visit.", 14,-218,733)

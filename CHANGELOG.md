@@ -1,3 +1,16 @@
+# 0.1.412 - New flight bar, tidier settings
+
+- The flight bar and the sleeping bag timer have the look of the settings window: a framed icon, the same font, and a lit progress line. The crafting timer matches them.
+- Travel Timers: "Show both on my screen" opens the flight bar and the sleeping bag timer without flying or resting, to drag them to their place.
+- Dungeons: one button now opens the arrow and the boss screen together, each with a blue outline and its name.
+- New under General: "Open loot rolls by itself". Until now this was only in the menu of the minimap button.
+- Combat: every option has its explanation on the page. Options that had no tooltip now have one.
+- About: the version, buttons for the main windows and a fuller list of commands.
+- FQ Upgrades and Tooltips: choices say what they choose, such as "Min quality: any", and input boxes match the buttons.
+- Hunter pet XP is only shown to Hunters.
+- Fixed: overlapping text beside the class buff assignments, and a cut-off total on the dungeon gold cards.
+- The headers of Dungeons, FQ Upgrades and Gold & Farming have line icons like the other pages. They appear after a full restart of the game.
+
 # 0.1.411 - Settings page for the dungeon arrow and boss screen
 
 - New settings page "Dungeons" for the route arrow and the boss screen. Both can be opened there as an example outside a dungeon, to choose their look and drag them to their place.

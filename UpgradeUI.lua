@@ -209,7 +209,8 @@ function ForeverQOLBuildUpgradePage(p,card,text,action,selector,switch,window)
     local prefs=group(1,"Shopping preferences",194,222)
     local filters=G.shoppingFilters
     selector(prefs,16,-42,193,function()
-        return G.rankMode(filters())
+        local v,name=G.rankMode(filters())
+        return v,"Sort: "..tostring(name or v)
     end,function()return G.rankModes end,function(v)filters().ranking=v;D.configure()end,p)
     local function input(x,name,key,y,default,low,high)
         y=y or 43
@@ -235,6 +236,7 @@ function ForeverQOLBuildUpgradePage(p,card,text,action,selector,switch,window)
         end
         box:SetScript("OnEditFocusLost",load)
         box:SetScript("OnEnterPressed",function(self)self:ClearFocus()end)
+        ForeverQOLStyleInput(box)
         table.insert(p.updates,load)
     end
     input(245,"Max gold","gold");input(492,"Min upgrade %","percent")
@@ -245,12 +247,11 @@ function ForeverQOLBuildUpgradePage(p,card,text,action,selector,switch,window)
     check(switches,2,"Show incomplete scores","partial",filters)
     check(switches,3,"Include saved and unpriced upgrades","stale",filters)
     local qualities={"Any quality","Common","Uncommon","Rare","Epic","Legendary"}
-    selector(prefs,16,-165,193,function()local q=filters().quality or 0;return q,qualities[q+1] end,
+    selector(prefs,16,-165,193,function()local q=filters().quality or 0;return q,"Min quality: "..(q==0 and "any" or qualities[q+1]) end,
         function()local list={};for i,v in ipairs(qualities) do list[i]={i-1,v} end;return list end,
         function(q)filters().quality=q;D.configure()end,p)
-    text(prefs,"Min quality",218,-172,88,"GameFontHighlightSmall")
-    input(310,"Smart cushion (c)","valueCopper",166,500,0,100000000)
-    input(536,"Cost weight %","valueWeight",166,50,1,100)
+    input(245,"Smart cushion (c)","valueCopper",166,500,0,100000000)
+    input(492,"Cost weight %","valueWeight",166,50,1,100)
     local weights=group(1,"Specialization & stat weights",425,119)
     selector(weights,16,-44,247,function() return G.selection(),(G.selection()==0 and "Auto - " or "")..(G.shockadin() and "Shockadin DPS" or G.title() or "Loading") end,
         G.choices,function(v)G.select(v);D.configure()end,p)
@@ -258,11 +259,19 @@ function ForeverQOLBuildUpgradePage(p,card,text,action,selector,switch,window)
     action(weights,"Restore profile weights",476,-43,220,function()G.reset();D.configure()end,p)
     local preset=selector(weights,16,-79,247,G.holyProfile,G.holyChoices,
         function(v) G.selectHoly(v);D.configure() end,p)
-    selector(weights,276,-79,247,G.compareSelection,G.compareChoices,function(v) G.compareWith(v);D.configure() end,p)
-    local info=text(weights,"",534,-80,212,"GameFontHighlightSmall")
+    local versus=selector(weights,276,-79,247,G.compareSelection,G.compareChoices,function(v) G.compareWith(v);D.configure() end,p)
+    local info=text(weights,"",534,-86,212,"GameFontHighlightSmall")
     table.insert(p.updates,function()
         local active=G.holyProfile()
         if preset then preset:SetShown(active~=nil) end
+        -- Close the gap while there is no preset to choose.
+        local x=active~=nil and 276 or 16
+        if versus.at~=x then
+            versus.at=x
+            versus:ClearAllPoints(); versus:SetPoint("TOPLEFT",x,-79)
+            info:ClearAllPoints(); info:SetPoint("TOPLEFT",x+260,active~=nil and -80 or -86)
+            info:SetWidth(active~=nil and 212 or 460)
+        end
         info:SetText(G.shockadin() and "Shockadin DPS - set target and seal in Edit stat weights." or active and "Holy preset applies to upgrades and tooltips." or "Automatic follows your talents.")
     end)
     local health=group(2,"Equipment library",42,236)

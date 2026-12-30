@@ -1040,6 +1040,7 @@ end
 function P.real()
     if not P.sample then return end
     P.sample,P.note=nil,nil
+    P.outline:Hide()
     frame:SetFrameStrata("MEDIUM")
 end
 -- An example with made-up progress, to set up the place and look of the screen
@@ -1050,6 +1051,8 @@ function P.preview(on)
     local id=ns.RouteBook.here()
     if id and T.list(id) then P.show(true);return end
     if not frame then build() end
+    P.outline=P.outline or ForeverQOLExampleOutline(frame,-4,4,4,-4,12,"Boss screen")
+    P.outline:Mark(ForeverQOLDB.bossPanelLocked)
     P.sample,P.note=SAMPLE,nil
     -- Above our settings window, which stands in the DIALOG layer.
     frame:SetFrameStrata("FULLSCREEN")
@@ -1061,12 +1064,14 @@ function P.flip() if frame and frame:IsShown() then P.hide() else P.preview(true
 local keys={columns="bossPanelColumns",info="bossPanelInfo",numbers="bossPanelNumbers",locked="bossPanelLocked",skull="bossSkull"}
 function P.set(key,v)
     ForeverQOLDB[keys[key]]=v
+    if P.sample then P.outline:Mark(ForeverQOLDB.bossPanelLocked) end
     if frame then P.place();P.refresh() end
 end
 function P.columns() measure();return COLS end
 function P.reset()
     for _,key in ipairs({"bossPanelAt","bossPanelScale","bossPanelOpacity","bossPanelColumns","bossPanelInfo","bossPanelNumbers","bossPanelLocked"}) do ForeverQOLDB[key]=nil end
     if frame then look();P.place();P.refresh() end
+    if P.sample then P.outline:Mark(false) end
     if ns.BossLoot then ns.BossLoot.look() end
 end
 function P.size() return type(ForeverQOLDB.bossPanelScale)=="number" and max(.6,min(1.6,ForeverQOLDB.bossPanelScale)) or 1 end
@@ -1212,7 +1217,7 @@ function P.refresh()
     y=y-24
     if calm then status:ClearAllPoints();status:SetPoint("TOPLEFT",PAD,y) end
     local note,bad
-    if sample then note="Example. Drag it to its place" else note,bad=ns.RouteBook.status() end
+    if sample then note="Made-up progress, only to try the look" else note,bad=ns.RouteBook.status() end
     if P.note and GetTime()<P.noteUntil then
         status.text:SetText(P.note);status.text:SetTextColor(P.noteColor[1],P.noteColor[2],P.noteColor[3])
     else

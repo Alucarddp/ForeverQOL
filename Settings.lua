@@ -15,25 +15,26 @@ local function paladinOnly(...)
 end
 local options={
     General={
-        option("Compact status bar",function() return ForeverQOLDB.statusBarEnabled==true end,function(v) ForeverQOLSetStatusBar(v) end,"Keep your stats visible at the top of the screen."),
-        option("XP progress bar",flag("statusBarXP"),function(v) ForeverQOLDB.statusBarXP=v; ForeverQOLRefreshStatusBar() end,"Show experience progress in the compact status bar."),
+        option("FQ bar",function() return ForeverQOLDB.statusBarEnabled==true end,function(v) ForeverQOLSetStatusBar(v) end,"Keep your stats visible at the top of the screen."),
+        option("XP progress bar",flag("statusBarXP"),function(v) ForeverQOLDB.statusBarXP=v; ForeverQOLRefreshStatusBar() end,"Show experience progress in the FQ bar. It hides by itself at the highest level."),
         option("Hide standard XP and reputation bars",function()
             local v=ForeverQOLDB.hideNativeProgress
             if v==nil then return ForeverQOLDB.statusBarEnabled==true end
             return v
-        end,function(v) ForeverQOLDB.hideNativeProgress=v; ForeverQOLRefreshStatusBar() end,"Hides the game's own XP and reputation bars, also when you do not use the ForeverQOL ones."),
-        option("Reputation progress bar",flag("statusBarRep"),function(v) ForeverQOLDB.statusBarRep=v; ForeverQOLRefreshStatusBar() end,"Show the faction you track in the Reputation window in the compact status bar."),
-        option("Minimap button",function() return not ForeverQOLDB.minimap or not ForeverQOLDB.minimap.hide end,function(v) ForeverQOLSetMinimap(v) end),
-        option("Quick banker and vendor dialogue",flag("autoServices"),put("autoServices")),
+        end,function(v) ForeverQOLDB.hideNativeProgress=v; ForeverQOLRefreshStatusBar() end,"Hides the game's own XP and reputation bars, also when you do not use the ones in the FQ bar."),
+        option("Reputation progress bar",flag("statusBarRep"),function(v) ForeverQOLDB.statusBarRep=v; ForeverQOLRefreshStatusBar() end,"Show the faction you track in the Reputation window in the FQ bar."),
+        option("Minimap button",function() return not ForeverQOLDB.minimap or not ForeverQOLDB.minimap.hide end,function(v) ForeverQOLSetMinimap(v) end,"Left-click opens the settings, right-click a menu."),
+        option("Quick banker and vendor dialogue",flag("autoServices"),put("autoServices"),"Goes straight to the shop or bank window when that is all an NPC offers. Hold Shift to keep the dialogue."),
         option("Sell grey junk at vendors",flag("autoSellJunk"),toggle("autoSellJunk","ForeverQOLToggleAutoSell"),"Waits while Polestar, Mastercraft or OneForAll sells your greys, because they keep the ones you still need."),
-        option("Notify me of party level-ups",flag("partyLevelGrats"),toggle("partyLevelGrats","ForeverQOLToggleLevelGrats")),
+        option("Notify me of party level-ups",flag("partyLevelGrats"),toggle("partyLevelGrats","ForeverQOLToggleLevelGrats"),"A chat message when someone in your party gains a level, with a link that prepares your congratulations."),
+        option("Open loot rolls by itself",function() return ForeverQOLLootRollAutoOpen and ForeverQOLLootRollAutoOpen() or false end,function(v) if ForeverQOLSetLootRollAutoOpen then ForeverQOLSetLootRollAutoOpen(v) end end,"Opens the loot roll window when something is rolled for. You can always open it with /fqolrolls."),
     },
     Buffing={
         option("Scroll-up party buff queue",flag("partyBlessings"),toggle("partyBlessings","ForeverQOLTogglePartyBlessings"),"Refresh eligible Priest buffs and your own normal Paladin blessings at 15 minutes remaining. Buffs lasting 15 minutes or less refresh at half duration. Scroll up once per buff outside combat."),
         option("Scroll-up buffs over party frames",flag("partyBlessingHover"),toggle("partyBlessingHover","ForeverQOLToggleBlessingHover"),"Scroll up over someone's party or raid frame to buff them. Ctrl+scroll up over the frame changes the buff for that one person, out of combat."),
-        option("Scroll-up buffs over nearby players",flag("mouseoverBlessings"),toggle("mouseoverBlessings","ForeverQOLToggleMouseoverBlessings")),
+        option("Scroll-up buffs over nearby players",flag("mouseoverBlessings"),toggle("mouseoverBlessings","ForeverQOLToggleMouseoverBlessings"),"Scroll up over a friendly player in the world to buff them."),
         paladinOnly("Greater Blessings when they are free",flag("greaterBlessings"),put("greaterBlessings"),"With the Legacy perk Reagent Economy, scrolling up casts the longer Greater Blessings on you and your group. Players outside your group, and classes with mixed assignments, get the normal ones."),
-        paladinOnly("Missing Wisdom reminder",flag("wisdomReminder"),function(v) ForeverQOLSetWisdomReminder(v) end),
+        paladinOnly("Missing Wisdom reminder",flag("wisdomReminder"),function(v) ForeverQOLSetWisdomReminder(v) end,"Shows a reminder while you miss Blessing of Wisdom."),
         paladinOnly("Missing Wisdom reminder in every spec",function() return ForeverQOLDB.wisdomTank==true end,function(v) ForeverQOLSetWisdomTank(v) end,"Off: the reminder shows in Holy spec only."),
         paladinOnly("Righteous Fury reminder in tank spec",flag("furyReminder"),put("furyReminder"),"Your frame glows orange when Righteous Fury is missing or has 10 minutes or less left. Scroll up over your frame to cast it. Needs scroll-up buffs over party frames."),
         paladinOnly("Aura bar warnings",flag("auraWarning"),function(v)
@@ -75,7 +76,7 @@ local options={
     },
     ["Gold & Farming"]={},
     ["Travel Timers"]={
-        option("Show ForeverQOL flight bar",flag("flightTimerEnabled"),function(v)
+        option("Flight bar",flag("flightTimerEnabled"),function(v)
         ForeverQOLDB.flightTimerEnabled=v; ForeverQOLApplyFlightSettings()
     end),
         option("Skip flight master dialogue",flag("autoFlightDialogue"),put("autoFlightDialogue")),
@@ -115,7 +116,7 @@ local pages,nav={},{}
 local selectPage,refresh
 local order={"General","Buffing","Bags","Group Finder","Maps & Routes","Dungeons","Travel Timers","Gold & Farming","Professions","FQ Upgrades","Tooltips","Combat","Character Export","About"}
 local descriptions={
-    General="Everyday conveniences and access to Forever QOL.",
+    General="Everyday conveniences and the FQ bar.",
     Buffing="Scroll-up casting and your character's party assignments.",
     Bags="Combined inventory, reagents and movable bag windows.",
     ["Group Finder"]="Compact listings, role filters and hidden summon services.",
@@ -133,13 +134,12 @@ local descriptions={
 local notes={
     Buffing="One scroll casts one spell. Choices prepare out of combat; party frames can use their prepared spell in combat. Unlearned spells are skipped.",
     ["Group Finder"]="Light up the role you play to see only groups with room for it. Choose Blizzard list for the standard results.",
-    ["Maps & Routes"]="Click a placed map pin to start its waypoint, or enter /fqway. Map options affect FQOL's own markers.",
-    Dungeons="The examples open anywhere, so you can set everything up outside a dungeon. Drag them to their place. They close with this window.",
+    ["Maps & Routes"]="Click a placed map pin to start its waypoint, or enter /fqway. These options only affect the markers of Forever QOL.",
     ["Travel Timers"]="Polestar's visible flight bar takes priority. Its boat alerts keep their own settings.",
-    Combat="Normal left-click targets. The default Purify binding is Shift + left-click; Druids use Abolish Poison or Cure Poison.",
+    Combat="The dispel is the best one you know: Cleanse or Purify, Abolish or Cure Poison, or Dispel Magic. Every other click works as usual.",
     Tooltips="Changes appear when the tooltip opens again. Gear scores are estimates, not a complete simulation.",
     Professions="Reagent purchases use your selected craft count and carried materials. Shift recipe prices use Auctionator's cached prices when available.",
-    Bags="Bag movement and the combined reagent layout retain your saved preferences.",
+    Bags="Bag positions are saved. Reset them if a bag ends up out of reach.",
 }
 local function combat() return InCombatLockdown and InCombatLockdown() end
 local function text(parent,value,x,y,width,font)
@@ -148,7 +148,7 @@ local function text(parent,value,x,y,width,font)
         or font=="GameFontNormal" and ForeverQOLUIFontSection
         or font=="GameFontHighlightSmall" and ForeverQOLUIFontSmall or ForeverQOLUIFontBody)
     t:SetPoint("TOPLEFT",x,y); if width then t:SetWidth(width) end
-    t:SetJustifyH("LEFT"); t:SetText(value); return t
+    t:SetJustifyH("LEFT"); t:SetSpacing(3); t:SetText(value); return t
 end
 local settingsButton=ForeverQOLStyleSettingsButton
 -- Measure an unconstrained caption so shorter buttons can grow again on a label change.
@@ -180,6 +180,7 @@ end
 local navArt={
     General="INV_Misc_Gear_01", Buffing="Spell_Holy_WordFortitude", Bags="INV_Misc_Bag_10",
     ["Group Finder"]="INV_Misc_GroupNeedMore", ["Maps & Routes"]="INV_Misc_Map_01", Dungeons="INV_Misc_Bone_HumanSkull_01",
+    ["FQ Upgrades"]="INV_Chest_Plate04", ["Gold & Farming"]="INV_Misc_Coin_01",
     ["Travel Timers"]="INV_Misc_PocketWatch_01", Professions="Trade_BlackSmithing",
     Tooltips="INV_Misc_Spyglass_03", Combat="INV_Sword_04",
     ["Character Export"]="INV_Misc_Note_01", About="INV_Misc_Book_09",
@@ -246,14 +247,19 @@ local function action(parent,label,x,y,width,callback,page,iconName)
     b:SetScript("OnClick",function() if not combat() then callback(); refresh() end end)
     page.buttons[#page.buttons+1]=b; return b
 end
+local function chain(first,...)
+    for _,b in ipairs({...}) do
+        b:ClearAllPoints(); b:SetPoint("LEFT",first,"RIGHT",8,0); first=b
+    end
+end
 -- Short pages have room to explain each setting beside its checkbox. Named after the
 -- setting, so a new one cannot shift the explanations of the others.
-local explained={Bags=true,["Maps & Routes"]=true,["Group Finder"]=true,Professions=true,["Travel Timers"]=true,Tooltips=true}
+local explained={Bags=true,["Maps & Routes"]=true,["Group Finder"]=true,Professions=true,["Travel Timers"]=true,Tooltips=true,Combat=true}
 local explain={
     ["One combined bag, including reagents"]="Keep regular items and crafting reagents together in one inventory.",
     ["Drag bag titles to move them"]="Grab a bag by its title to reposition it.",
     ["Show only the backpack button"]="Hide the extra bag and keyring buttons while keeping their contents available.",
-    ["Green upgrade arrows in bags and bank"]="Hold an upgrade to mark the best ring, trinket or weapon slot on your character sheet.",
+    ["Green upgrade arrows in bags and bank"]="Mark gear that scores higher than yours. Hold a ring, trinket or weapon to see its best slot.",
     ["Zone entrance arrows"]="Show where paths cross into neighbouring zones.",
     ["Boat docks and shipping routes"]="Show dock locations and the routes between them.",
     ["Blue player map marker"]="Use a high-resolution blue marker for your position on the map.",
@@ -262,15 +268,20 @@ local explain={
     ["Shift-click whisper"]="Shift-click a group to send the message below to its leader.",
     ["Spam filter"]="Hide suspected adverts and listings you mark as spam.",
     ["Instant recipe price totals (hold Shift)"]="Hold Shift on a recipe to see the estimated reagent cost.",
-    ["Buy recipe reagents at vendors"]="Use the selected craft quantity to calculate missing materials.",
+    ["Buy recipe reagents at vendors"]="Buy what your recipe still needs in one go, for the number you want to craft.",
     ["Crafting batch timer"]="See how long the current crafting batch has left.",
     ["Shift-hover trainer item comparisons"]="Hold Shift over a trainer recipe to compare the item with your gear.",
-    ["Show ForeverQOL flight bar"]="Show your destination and estimated time remaining while flying.",
+    ["Flight bar"]="Show your destination and estimated time remaining while flying.",
     ["Skip flight master dialogue"]="Open the flight map directly when talking to a flight master.",
     ["Sleeping bag stack countdown"]="Show the time until the next sleeping bag stack.",
     ["Carried / bank item counts"]="Show how many copies you carry and how many are in the bank.",
     ["Gear score comparisons in tooltips"]="Compare equipment using the specialization and weights below.",
     ["Show my other specs on item tooltips"]="Show whether an item is an upgrade for the specs you are not playing.",
+    ["Friendly mouseover casting"]="Hover an ally and press a helpful spell on your standard action bars to cast it on them.",
+    ["Renew / Rejuvenation timer"]="Count down your own Renew or Rejuvenation beside player, target and party health bars.",
+    ["Action-bar cooldown numbers"]="Show the seconds left on your action buttons.",
+    ["Cooldown decimals below 10 seconds"]="Show tenths of a second when a cooldown is almost over.",
+    ["Click to dispel and show indicators"]="Mark party members you can cleanse, and dispel them with the click chosen below.",
     ["Highlight highest-value quest reward"]="Mark the reward with the highest vendor price.",
 }
 local function switch(parent,entry,x,y,page,description)
@@ -302,7 +313,7 @@ local function switch(parent,entry,x,y,page,description)
     b:SetScript("OnClick",function() if not combat() then entry.set(not entry.get()); refresh() end end)
     b:SetScript("OnEnter",function()
         GameTooltip:SetOwner(b,"ANCHOR_RIGHT"); GameTooltip:SetText(entry.label)
-        GameTooltip:AddLine(entry.hint or "Click to turn this feature on or off. Changes save automatically.",.8,.85,.95,true); GameTooltip:Show()
+        GameTooltip:AddLine(entry.hint or explain[entry.label] or "Click to turn this feature on or off. Changes save automatically.",.8,.85,.95,true); GameTooltip:Show()
     end)
     b:SetScript("OnLeave",function() GameTooltip:Hide() end)
     page.updates[#page.updates+1]=update; b.option=entry
@@ -346,7 +357,7 @@ local function selector(parent,x,y,width,get,choices,set,page,available,token)
 end
 local mini,miniPage
 local function assignments(parent,page,y,compact)
-    local c=compact and parent or card(parent,"Class buff assignments",y,366)
+    local c=compact and parent or card(parent,"Class buff assignments",y,362)
     local _,class=ForeverQOLBuffChoices()
     local startX,stepX=compact and 126 or 138,compact and 50 or 58
     local startY,stepY=compact and 58 or 68,compact and 30 or 32
@@ -374,16 +385,16 @@ local function assignments(parent,page,y,compact)
             local t=text(c,value,464,-top,288,"GameFontHighlightSmall")
             t:SetTextColor(.72,.81,.92); t:SetWordWrap(true)
         end
-        note(class=="PRIEST" and "Click buffs to light them up for a class. You can light any combination. With none lit, the addon picks for you (Auto)."
-            or "Click a blessing to light it up for a class. With none lit, the addon picks for you (Auto).",110)
+        note(class=="PRIEST" and "Lit: always cast, in any combination. None lit: the addon picks for you (Auto)."
+            or "Lit: always cast. None lit: the addon picks for you (Auto).",105)
         if class=="PALADIN" then
-            note("Ctrl+scroll up over someone's party or raid frame changes the blessing for that one person.",146)
-            text(c,"Specs with their own blessing",464,-182,288,"GameFontHighlightSmall")
+            note("Ctrl+scroll up over a party or raid frame changes the blessing for that one person.",141)
+            text(c,"Specs with their own blessing",464,-180,288,"GameFontHighlightSmall")
         else
-            note("Light the red sign to skip a class completely.",174)
-            note("Ctrl+scroll up over someone's party or raid frame changes the buff for that one person.",212)
+            note("Light the red sign to skip a class completely.",141)
+            note("Ctrl+scroll up over a party or raid frame changes the buff for that one person.",177)
         end
-        action(c,"Reset this character",464,class=="PALADIN" and -331 or -317,288,ForeverQOLResetBuffAssignments,page)
+        action(c,"Reset this character",464,class=="PALADIN" and -329 or -317,288,ForeverQOLResetBuffAssignments,page)
     end
     local classes={{"WARRIOR","Warrior"},{"PALADIN","Paladin"},{"HUNTER","Hunter"},{"ROGUE","Rogue"},
         {"PRIEST","Priest"},{"SHAMAN","Shaman"},{"MAGE","Mage"},{"WARLOCK","Warlock"},{"DRUID","Druid"}}
@@ -575,11 +586,32 @@ local function dungeonPage(p,features,y)
         return list
     end
     local function whole(v) return math.floor(v*100+.5) end
-    -- The caption says what a click does now.
-    local function flipper(c,row,caption,fn)
-        local b=action(c,caption(),16,row,220,fn,p)
-        p.updates[#p.updates+1]=function() b:SetText(caption()) end
+    -- One button for both, so nobody has to find out which example is which.
+    local failed
+    local function open() return arrow.sample or panel and panel.sample end
+    local function flip()
+        local on=not open()
+        failed=nil
+        for _,part in ipairs({arrow,panel}) do
+            local fine,why=pcall(part.preview,on)
+            if not fine then
+                failed=tostring(why)
+                if geterrorhandler then geterrorhandler()(why) end
+            end
+        end
     end
+    local function caption() return open() and "Hide the examples" or "Show both on my screen" end
+    local show=action(p.frame,caption(),16,y+4,240,flip,p)
+    local hint=text(p.frame,"",250,y+4,520,"GameFontHighlightSmall")
+    hint:ClearAllPoints(); hint:SetPoint("LEFT",show,"RIGHT",14,0)
+    hint:SetTextColor(.68,.79,.91); hint:SetWordWrap(true)
+    p.updates[#p.updates+1]=function()
+        show:SetText(caption())
+        if failed then hint:SetText("The example could not open: "..failed)
+        elseif open() then hint:SetText("Both have a blue outline. Drag them to their place, or change them below. They close with this window.")
+        else hint:SetText("Opens the arrow and the boss screen as an example, also outside a dungeon, so you can choose their place and look.") end
+    end
+    y=y-40
     local c=card(p.frame,"Dungeon arrow",y,124)
     pick(c,16,-44,150,"Size",percent({50,60,70,80,90,100,120,150,200}),function() return whole(arrow.scale()) end,function(v) arrow.scale(v/100) end)
     pick(c,174,-44,202,"Colour",{{"auto","green and gold"},{"gold","gold"},{"green","green"},{"blue","blue"},{"white","white"},{"red","red"},{"purple","purple"}},
@@ -587,8 +619,7 @@ local function dungeonPage(p,features,y)
     pick(c,384,-44,154,"Opacity",percent({100,90,80,70,60,50,40,30}),function() return whole(arrow.alpha()) end,function(v) arrow.alpha(v/100) end)
     pick(c,546,-44,208,"Text",{{"all","everything"},{"short","no boss name"},{"distance","distance only"},{"none","none"}},
         function() return arrow.words() end,function(v) arrow.words(v) end)
-    flipper(c,-84,function() return arrow.sample and "Close the example" or "Show an example" end,function() arrow.preview(not arrow.sample) end)
-    action(c,"Reset arrow",220,-84,150,function() arrow.reset() end,p)
+    action(c,"Reset arrow",16,-84,150,function() arrow.reset() end,p)
     switch(c,option("Lock the arrow in place",function() return arrow.locked() end,function(v) arrow.locked(v) end,
         "The arrow can no longer be dragged. Size, colour and opacity also apply to the waypoint arrow, which has a place of its own."),389,-83,p)
     if not panel then return end
@@ -604,13 +635,7 @@ local function dungeonPage(p,features,y)
         option("Mark a clicked boss with a skull",on("bossSkull"),function(v) panel.set("skull",v) end,"Only outside combat, and only when the boss is in range."),
         option("Lock the boss screen in place",function() return ForeverQOLDB.bossPanelLocked==true end,function(v) panel.set("locked",v or nil) end,"The boss screen can no longer be dragged."),
     }) do switch(c,entry,14+((i-1)%2)*375,-83-math.floor((i-1)/2)*40,p) end
-    flipper(c,-164,function()
-        if panel.sample then return "Close the example" end
-        local id=ns.RouteBook.here()
-        if id and ns.DungeonTour.list(id) then return panel.isShown() and "Hide the boss screen" or "Show the boss screen" end
-        return "Show an example"
-    end,function() panel.flip() end)
-    action(c,"Reset boss screen",220,-164,190,function() panel.reset() end,p)
+    action(c,"Reset boss screen",16,-164,190,function() panel.reset() end,p)
 end
 local function buildPage(name)
     local p={updates={},buttons={},fixedButtons=name=="Character Export" or name=="FQ Upgrades"}
@@ -635,7 +660,7 @@ local function buildPage(name)
     local info=explained[name]
     -- The assignments below leave room for three normal rows.
     local step=name=="Buffing" and rows>3 and 35 or 42
-    local height=info and 46+#entries*60 or rows*step+(step==42 and 48 or 46)
+    local height=info and 46+#entries*60 or rows*step+(step==42 and 48 or 50)
     if name=="Bags" then height=height+40 end
     local features
     if #entries>0 then
@@ -652,7 +677,7 @@ local function buildPage(name)
     if name=="Buffing" then assignments(p.frame,p,y)
     elseif name=="Tooltips" and ForeverQOLScoring then
         local g=ForeverQOLScoring
-        local c=card(p.frame,"Item Scoring",y,208)
+        local c=card(p.frame,"Item scoring",y,180)
         selector(c,16,-43,350,function()
             local title,mode=g.title()
             return g.selection(),(mode or "Automatic").." / "..(title or "Loading")
@@ -660,9 +685,9 @@ local function buildPage(name)
         local stat="healing"
         local label="Healing"
         local box=CreateFrame("EditBox",nil,c,"InputBoxTemplate")
-        box:SetSize(68,24); box:SetPoint("TOPLEFT",260,-94); box:SetAutoFocus(false)
+        box:SetSize(68,24); box:SetPoint("TOPLEFT",260,-85); box:SetAutoFocus(false)
         local function updateWeight() box:SetText(tostring(g.weight(stat))) end
-        selector(c,16,-91,225,function() return stat,label end,g.statChoices,function(key)
+        selector(c,16,-83,225,function() return stat,"Weight: "..label end,g.statChoices,function(key)
             stat=key
             for _,entry in ipairs(g.statChoices()) do if entry[1]==key then label=entry[2]; break end end
             updateWeight()
@@ -673,36 +698,43 @@ local function buildPage(name)
         end
         box:SetScript("OnEnterPressed",save)
         box:SetScript("OnEscapePressed",function(self) self:ClearFocus(); updateWeight() end)
-        action(c,"Save weight",350,-90,145,save,p)
-        action(c,"Stat weights",520,-148,150,function() ForeverQOLOpenUpgradeWeights() end,p)
-        action(c,"Auction upgrades",350,-148,160,function() ForeverQOLOpenUpgrades() end,p)
-        action(c,"Reset profile weights",16,-148,225,function() g.reset(); updateWeight() end,p)
+        ForeverQOLStyleInput(box)
+        action(c,"Save weight",344,-82,145,save,p)
+        chain(action(c,"Reset profile weights",16,-131,225,function() g.reset(); updateWeight() end,p),
+            action(c,"All stat weights",250,-131,170,function() ForeverQOLOpenUpgradeWeights() end,p),
+            action(c,"Auction upgrades",430,-131,170,function() ForeverQOLOpenUpgrades() end,p))
         p.updates[#p.updates+1]=function()
             if not box:HasFocus() then updateWeight() end
         end
     elseif name=="Travel Timers" then
         local c=card(p.frame,"Timer appearance",y,220)
-        local sizeText=text(c,"",16,-50,180)
-        local function font(delta)
-            ForeverQOLDB.flightFontSize=math.max(11,math.min(18,(tonumber(ForeverQOLDB.flightFontSize) or 14)+delta))
-            ForeverQOLApplyFlightSettings()
-        end
-        action(c,"-",195,-43,30,function() font(-1) end,p)
-        action(c,"+",233,-43,30,function() font(1) end,p)
+        local fonts={}
+        for v=11,18 do fonts[#fonts+1]={v,"Text size: "..v.." px"} end
+        selector(c,16,-44,200,function()
+            local v=math.max(11,math.min(18,math.floor(tonumber(ForeverQOLDB.flightFontSize) or 14)))
+            return v,"Text size: "..v.." px"
+        end,function() return fonts end,function(v) ForeverQOLDB.flightFontSize=v; ForeverQOLApplyFlightSettings(); if ForeverQOLRestyleSleepingBag then ForeverQOLRestyleSleepingBag() end end,p)
         local preview=CreateFrame("Frame",nil,c,"BackdropTemplate")
-        preview:SetPoint("TOPLEFT",16,-92); background(preview,.025,.035,.06,.95)
+        preview:SetPoint("TOPLEFT",16,-88); background(preview)
         local destination=preview:CreateFontString(nil,"OVERLAY","GameFontHighlight")
         local countdown=preview:CreateFontString(nil,"OVERLAY","GameFontHighlight")
         local progress=CreateFrame("StatusBar",nil,preview)
-        progress:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar"); progress:SetStatusBarColor(.25,.75,1)
         progress:SetMinMaxValues(0,1); progress:SetValue(.4)
         destination:SetText("Thelsamar"); countdown:SetText("~3:46")
         p.updates[#p.updates+1]=function()
-            sizeText:SetText("Text size: "..(ForeverQOLDB.flightFontSize or 14))
             ForeverQOLStyleFlightBar(preview,destination,countdown,progress)
         end
-        action(c,"Reset flight position",16,-171,190,ForeverQOLResetFlightPosition,p)
-        action(c,"Reset sleeping bag position",223,-171,240,ForeverQOLResetSleepingBagPosition,p)
+        local function open() return ForeverQOLFlightExample() or ForeverQOLSleepingBagExample() end
+        local function caption() return open() and "Hide the examples" or "Show both on my screen" end
+        local b=action(c,caption(),16,-149,240,function()
+            local on=not open()
+            ForeverQOLFlightExample(on); ForeverQOLSleepingBagExample(on)
+        end,p)
+        p.updates[#p.updates+1]=function() b:SetText(caption()) end
+        chain(b,action(c,"Reset flight position",260,-149,190,ForeverQOLResetFlightPosition,p),
+            action(c,"Reset sleeping bag position",460,-149,240,ForeverQOLResetSleepingBagPosition,p))
+        local tip=text(c,"The examples of the flight and sleeping bag timers have a blue outline. Drag them to their place.",16,-190,738,"GameFontHighlightSmall")
+        tip:SetTextColor(.68,.79,.91)
     elseif name=="Bags" then
         action(features,"Reset bag positions",20,-height+42,232,function() ForeverQOLBagCommand("reset") end,p,"Reset")
     elseif name=="Group Finder" then
@@ -715,10 +747,11 @@ local function buildPage(name)
         local save=ns.bindQuickWhisper(box,function(note)
             hint:SetText(note or "Repeat quick whispers are blocked for five minutes. Use the Whisper button for follow-ups.")
         end)
+        ForeverQOLStyleInput(box)
         action(c,"Save",654,-66,88,save,p)
     elseif name=="Maps & Routes" then
-        action(p.frame,"Open route editor",16,y,190,function() window:Hide(); ForeverQOLNavigationCommand("route","") end,p)
-        action(p.frame,"Arrow size and look",220,y,220,function() selectPage("Dungeons") end,p)
+        chain(action(p.frame,"Open route editor",16,y,190,function() window:Hide(); ForeverQOLNavigationCommand("route","") end,p),
+            action(p.frame,"Arrow size and look",220,y,220,function() selectPage("Dungeons") end,p))
     elseif name=="Dungeons" then
         dungeonPage(p,features,y)
     elseif name=="Combat" then
@@ -743,7 +776,7 @@ local function buildPage(name)
         reset:SetPoint("TOPLEFT",p.frame,"TOPLEFT",16,y)
         conflicts:SetPoint("LEFT",reset,"RIGHT",8,0)
         if ForeverQOLBarAppearance then
-            local c=card(p.frame,"Compact Status Bar Appearance",y-40,222)
+            local c=card(p.frame,"FQ bar appearance",y-40,222)
             local fields={{"preset","Preset",{"Slim","Compact","Balanced","Large"}},{"height","Max bar height",14,32},
                 {"icon","Icon size",10,24},{"font","Text size",8,14},{"xp","XP height",2,10},
                 {"rep","Reputation height",2,10},{"spacing","Module spacing",0,16}}
@@ -755,7 +788,7 @@ local function buildPage(name)
                 else for _,v in ipairs(field[3]) do choices[#choices+1]={v,v} end end
                 selector(c,16+((i-1)%3)*249,-40-math.floor((i-1)/3)*32,240,function()
                     local value=ForeverQOLBarAppearance(key)
-                    return value,label.."  "..value..(field[4] and " px" or "")
+                    return value,label..": "..value..(field[4] and " px" or "")
                 end,function() return choices end,function(v) ForeverQOLSetBarAppearance(key,v) end,p)
             end
             for i,field in ipairs({{"percentage","Show XP percentage"},{"separators","Show module separators"}}) do
@@ -763,24 +796,47 @@ local function buildPage(name)
                 switch(c,{label=field[2],get=function() return ForeverQOLBarAppearance(key) end,
                     set=function(v) ForeverQOLSetBarAppearance(key,v) end},14+(i-1)*375,-141,p)
             end
-            switch(c,option("Hunter pet XP",flag("statusBarPetXP"),function(v)
-                ForeverQOLDB.statusBarPetXP=v
-                ForeverQOLRefreshStatusBar()
-            end,"Show a green XP bar when your active Hunter pet has experience data."),389,-181,p)
+            local _,class=UnitClass("player")
+            if class=="HUNTER" then
+                switch(c,option("Hunter pet XP",flag("statusBarPetXP"),function(v)
+                    ForeverQOLDB.statusBarPetXP=v
+                    ForeverQOLRefreshStatusBar()
+                end,"Show a green XP bar when your active Hunter pet has experience data."),389,-181,p)
+            end
             action(c,"Reset appearance",14,-183,210,function() ForeverQOLSetBarAppearance("preset","Balanced") end,p)
         end
     elseif name=="Character Export" then
         ForeverQOLBuildExportPage(p,card,text,action,selector)
     elseif name=="About" then
-        local c=card(p.frame,"Forever QOL",0,222)
-        text(c,"An everyday companion for WoW Forever.",16,-48,710)
-        text(c,"/fqol  -  open settings\n/fqway  -  set a waypoint\n/fqol route  -  paste a route\n/fqol errors  -  inspect captured Lua errors\n/fqol perf  -  show an on-demand performance report",16,-83,710,"GameFontHighlightSmall")
-        action(c,"View Lua errors",16,-176,160,function() ForeverQOLErrors("") end,p)
-        action(c,"Performance report",190,-176,175,ForeverQOLPerformanceReport,p)
-        text(p.frame,"Class buff assignments are character-specific. Other existing preferences remain shared.\nThe map protected-action issue is still under investigation; it is not marked resolved by this settings update.",16,-238,725,"GameFontHighlightSmall"):SetTextColor(.65,.7,.8)
+        local version=C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("ForeverQOL","Version")
+        local c=card(p.frame,"Forever QOL",0,100)
+        text(c,"An everyday companion for WoW Forever, by Alucarddp."..(version and "  Version "..version.."." or ""),16,-45,730)
+        text(c,"Ideas and bugs: github.com/Alucarddp/ForeverQOL/issues",16,-70,730,"GameFontHighlightSmall"):SetTextColor(.68,.79,.91)
+        c=card(p.frame,"Open",-112,90)
+        local row={}
+        for _,entry in ipairs({{"FQ Upgrades",ForeverQOLOpenUpgrades},{"Dungeon upgrades",ForeverQOLOpenDungeonUpgrades},
+            {"Loot rolls",ForeverQOLOpenLootRolls},{"Welcome setup",ForeverQOLOpenSetup}}) do
+            local fn=entry[2]
+            if fn then row[#row+1]=action(c,entry[1],16+#row*180,-46,190,function() window:Hide(); fn() end,p) end
+        end
+        if row[1] then chain(unpack(row)) end
+        c=card(p.frame,"Commands",-214,170)
+        for i,entry in ipairs({{"/fqol","settings"},{"/fqsetup","welcome setup"},{"/fqupgrades","gear on the auction house"},
+            {"/fqdungeon","gear from dungeons"},{"/fqolrolls","loot rolls"},{"/fqway","set a waypoint"},
+            {"/fqol route","paste a route"},{"/fqroute bosses","boss screen, or its example"},{"/fqroute go","follow the boss route"},
+            {"/fqroute help","all route commands"},{"/fqol bug","report a bug"},{"/fqol errors","captured Lua errors"}}) do
+            local x,top=16+((i-1)%2)*375,-44-math.floor((i-1)/2)*20
+            text(c,entry[1],x,top,125,"GameFontHighlightSmall"):SetTextColor(1,.86,.55)
+            text(c,entry[2],x+130,top,225,"GameFontHighlightSmall")
+        end
+        c=card(p.frame,"Problem solving",-396,90)
+        chain(action(c,"View Lua errors",16,-46,160,function() ForeverQOLErrors("") end,p),
+            action(c,"Performance report",190,-46,175,ForeverQOLPerformanceReport,p),
+            action(c,"Check addon conflicts",380,-46,200,function() ForeverQOLCheckAddonConflicts() end,p))
+        text(p.frame,"Most settings are shared by all your characters. Class buff assignments are kept per character.",16,-500,738,"GameFontHighlightSmall"):SetTextColor(.68,.79,.91)
     end
     if notes[name] and name~="Buffing" then
-        local extra={["Group Finder"]=200,["Travel Timers"]=220,Combat=143,Tooltips=208,["Maps & Routes"]=30,Dungeons=340}
+        local extra={["Group Finder"]=200,["Travel Timers"]=220,Combat=143,Tooltips=180,["Maps & Routes"]=30}
         local top=height+(extra[name] and extra[name]+16 or 0)+12
         local note=text(p.frame,notes[name],16,-top,738,"GameFontHighlightSmall")
         note:SetTextColor(.68,.79,.91); note:SetWordWrap(true)
@@ -873,6 +929,8 @@ function ForeverQOLOpenSettings(name,tab)
         window:HookScript("OnHide",function()
             if ns.DungeonPanel then ns.DungeonPanel.preview(false) end
             if ns.RouteArrow then ns.RouteArrow.preview(false) end
+            if ForeverQOLFlightExample then ForeverQOLFlightExample(false) end
+            if ForeverQOLSleepingBagExample then ForeverQOLSleepingBagExample(false) end
         end)
         window:SetScript("OnEvent",function()
             if window:IsShown() then ForeverQOLFitWindow(window,1000,700); refresh() end

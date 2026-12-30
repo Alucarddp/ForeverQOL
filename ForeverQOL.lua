@@ -22,12 +22,8 @@ local bar = CreateFrame("StatusBar", nil, timer)
 bar:SetPoint("BOTTOMLEFT", timer, "BOTTOMLEFT", 5, 4)
 bar:SetPoint("BOTTOMRIGHT", timer, "BOTTOMRIGHT", -5, 4)
 bar:SetHeight(2)
-bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-bar:SetStatusBarColor(.30,.65,.92)
 bar:SetMinMaxValues(0,1)
 bar:SetValue(0)
-local background=bar:CreateTexture(nil,"BACKGROUND")
-background:SetAllPoints(); background:SetColorTexture(.1,.15,.2,.9)
 local dragging=false
 timer:SetPoint("TOP", UIParent, "TOP", 0, -130)
 timer:SetMovable(true)
@@ -54,42 +50,71 @@ timer:SetScript("OnHide", function() stopMoving(); if ForeverQOLTravelDrag then 
 local text = timer:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 local clockText = timer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 timer.Destination, timer.Countdown = text, clockText
+-- Flight and sleeping bag timers share this look with the settings window: a framed icon,
+-- the same font, and a lit progress line along the bottom.
 function ForeverQOLStyleFlightBar(panel,destination,countdown,progress,icon,resting)
     local size=tonumber(ForeverQOLDB and ForeverQOLDB.flightFontSize) or 14
     if size~=size then size=14 end
     size=math.max(11,math.min(18,math.floor(size)))
-    panel:SetSize(280+(size-14)*10,size+30)
+    local height=size+26
+    panel:SetSize(270+(size-14)*13,height)
     if not panel.flightIcon then
+        ForeverQOLStylePanel(panel)
+        local band=panel:CreateTexture(nil,"BACKGROUND",nil,1)
+        band:SetPoint("TOPLEFT",1,-1); band:SetPoint("BOTTOMRIGHT",-1,1)
+        ForeverQOLBlueBand(band)
+        panel.flightWell=panel:CreateTexture(nil,"BACKGROUND",nil,2)
+        panel.flightWell:SetColorTexture(.03,.045,.07,1)
+        panel.flightWell:SetPoint("TOPLEFT",1,-1); panel.flightWell:SetPoint("BOTTOMLEFT",1,1)
+        local line=panel:CreateTexture(nil,"BORDER")
+        line:SetColorTexture(.36,.47,.60,.96); line:SetWidth(1)
+        line:SetPoint("TOPLEFT",panel.flightWell,"TOPRIGHT"); line:SetPoint("BOTTOMLEFT",panel.flightWell,"BOTTOMRIGHT")
         panel.flightIcon=panel:CreateTexture(nil,"ARTWORK")
         panel.flightIcon:SetTexCoord(.08,.92,.08,.92)
-        panel.flightIcon:SetPoint("LEFT",panel,"LEFT",8,2)
+        panel.flightIcon:SetPoint("CENTER",panel.flightWell,"CENTER")
     end
     local alliance=UnitFactionGroup and UnitFactionGroup("player")=="Alliance"
     panel.flightIcon:SetTexture(icon or (alliance and "Interface\\AddOns\\ForeverQOL\\Textures\\FlightGryphon" or "Interface\\Icons\\Ability_Mount_Wyvern_01"))
-    panel.flightIcon:SetSize(size+12,size+12)
-    if resting then progress:SetStatusBarColor(.35,.85,.55)
-    else progress:SetStatusBarColor(.30,.65,.92) end
-    local font="Fonts\\ARIALN.TTF"
-    destination:SetFont(font,size,""); countdown:SetFont(font,size+2,"OUTLINE")
-    destination:SetTextColor(.94,.95,1); countdown:SetTextColor(1,.84,.46)
-    countdown:ClearAllPoints(); countdown:SetPoint("RIGHT",panel,"RIGHT",-12,2)
-    countdown:SetSize(size*4+12,size+6); countdown:SetJustifyH("RIGHT")
-    countdown:SetWordWrap(false); countdown:SetMaxLines(1)
-    destination:ClearAllPoints(); destination:SetPoint("LEFT",panel.flightIcon,"RIGHT",8,0)
-    destination:SetPoint("RIGHT",countdown,"LEFT",-12,0)
-    destination:SetHeight(size+6); destination:SetJustifyH("LEFT")
-    destination:SetWordWrap(false); destination:SetMaxLines(1)
+    panel.flightWell:SetWidth(height-2)
+    panel.flightIcon:SetSize(height-8,height-8)
+    if resting then ForeverQOLStyleProgress(progress,.35,.85,.55) else ForeverQOLStyleProgress(progress,.36,.74,1) end
+    local font=STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+    for _,line in ipairs({destination,countdown}) do
+        line:SetFont(font,line==countdown and size+1 or size,"")
+        line:SetShadowOffset(1,-1); line:SetShadowColor(0,0,0,.9)
+        line:SetWordWrap(false); line:SetMaxLines(1); line:SetHeight(size+6)
+        line:ClearAllPoints()
+    end
+    destination:SetTextColor(.94,.97,1); countdown:SetTextColor(1,.84,.46)
+    countdown:SetPoint("RIGHT",panel,"RIGHT",-10,3)
+    countdown:SetWidth(size*5+10); countdown:SetJustifyH("RIGHT")
+    destination:SetPoint("LEFT",panel,"LEFT",height+8,3)
+    destination:SetPoint("RIGHT",countdown,"LEFT",-6,0); destination:SetJustifyH("LEFT")
     progress:ClearAllPoints()
-    progress:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",6,4)
-    progress:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-6,4); progress:SetHeight(3)
+    progress:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",height+8,5)
+    progress:SetPoint("BOTTOMRIGHT",panel,"BOTTOMRIGHT",-10,5); progress:SetHeight(3)
 end
+local example,outline
 function ForeverQOLApplyFlightSettings()
     ForeverQOLStyleFlightBar(timer,text,clockText,bar)
-    if not flight or (db and db.flightTimerEnabled==false) then timer:Hide()
+    if example and not flight then timer:Show()
+    elseif not flight or (db and db.flightTimerEnabled==false) then timer:Hide()
     else
         local other=_G.PolestarFlightTimer
         if other and other:IsVisible() then timer:Hide() else timer:Show() end
     end
+end
+-- Shows the bar without a flight, to choose its place. A real flight takes over.
+function ForeverQOLFlightExample(on)
+    if on==nil then return example==true end
+    if on and flight or not on and not example then return end
+    example=on and true or nil
+    outline=outline or ForeverQOLExampleOutline(timer,-4,4,4,-4,12,"Flight bar",true)
+    if on then
+        text:SetText("Thelsamar"); clockText:SetText("~3:46"); bar:SetValue(.4)
+        outline:Mark(); timer:SetFrameStrata("FULLSCREEN")
+    else outline:Hide(); timer:SetFrameStrata("MEDIUM") end
+    ForeverQOLApplyFlightSettings()
 end
 function ForeverQOLResetFlightPosition()
     if not db then return end
@@ -250,6 +275,7 @@ frame:SetScript("OnEvent", function(self, event, addon)
         gossipSelected = false
         -- Do not record a partial trip after a reload, disconnect or loading screen.
         pending, flight = nil, nil
+        ForeverQOLFlightExample(false)
         timer:Hide()
     elseif event == "PLAYER_DEAD" then
         pending, flight = nil, nil
@@ -263,12 +289,13 @@ updateFlight = function(self, delta)
     elapsed = 0
     if pending then
         if UnitOnTaxi("player") then
+            ForeverQOLFlightExample(false)
             flight, pending = pending, nil
             flight.started = GetTime()
         elseif GetTime() - pending.requested > 10 then pending = nil end
     end
     if not flight then
-        timer:Hide()
+        if not example then timer:Hide() end
         if not pending then self:SetScript("OnUpdate",nil) end
         return
     end
@@ -279,7 +306,6 @@ updateFlight = function(self, delta)
             local left=math.max(0,flight.seconds-seconds)
             status=left > 0 and ("~" .. duration(left)) or "Landing"
             bar:SetValue(math.min(1, seconds/flight.seconds))
-            bar:SetStatusBarColor(.30,.65,.92)
         else
             status="+" .. duration(seconds)
             bar:SetValue(0)
