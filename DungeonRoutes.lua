@@ -1258,7 +1258,8 @@ routeCommand=function(cmd)
     local setting=cmd:match("^arrow%s*(.*)$")
     if setting then Arrow.option(setting);return end
     if cmd=="bosses" and ns.DungeonPanel then
-        if not here or not ns.DungeonTour.list(here) then print("FQ Routes - Enter a dungeon with routes first.");return end
+        -- Outside a dungeon this opens an example, to set up its place and look.
+        if not here or not ns.DungeonTour.list(here) then ns.DungeonPanel.flip();return end
         if panelShown() then ns.DungeonPanel.hide() else ns.DungeonPanel.show(true) end
         return
     end
@@ -1266,6 +1267,7 @@ routeCommand=function(cmd)
     if size and ns.DungeonPanel then ns.DungeonPanel.resize(size);print("FQ Routes - Boss screen size "..size);return end
     local shade=tonumber(cmd:match("^opacity%s+(%d+)%%?$"))
     if shade and ns.DungeonPanel then ns.DungeonPanel.opacity(shade/100);print("FQ Routes - Boss screen background "..math.min(100,shade).."%");return end
+    if cmd=="settings" and ForeverQOLOpenSettings then ForeverQOLOpenSettings("Dungeons");return end
     if cmd=="go" and ns.DungeonTour then ns.DungeonTour.start();return end
     if (cmd=="log on" or cmd=="log off") and ns.DungeonLog then
         ns.DungeonLog.set(cmd=="log on")
@@ -1274,6 +1276,7 @@ routeCommand=function(cmd)
     end
     if cmd=="help" then
         print("FQ Routes - /fqroute bosses for the boss screen, /fqroute go to follow the boss route, /fqroute arrow 1.2 or bosses 0.9 to resize, /fqroute opacity 40 for the boss screen background.")
+        print("FQ Routes - /fqroute settings for every option of the arrow and the boss screen, with a preview.")
         print("FQ Routes - /fqroute log on starts the combat log in every dungeon.")
         print("FQ Routes - /fqroute follow, stop, auto on or auto off. Use /fqrouteinfo last for reports.")
         print("Use /fqroute stock list or /fqroute stock follow 3 to remember a playback route.")

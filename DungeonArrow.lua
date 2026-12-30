@@ -7,6 +7,7 @@ local TEX="Interface\\AddOns\\ForeverQOL\\Textures\\RouteArrow.tga"
 local CELLS=64
 local f,art,title,big,small
 local want,shown,state,staleAt,dim,note
+local words="all"
 local colours={route={1,.80,.22},ahead={.35,1,.45},back={.45,.78,1},gap={1,.52,.2},old={.62,.62,.66},calib={.80,.84,.95},search={.80,.84,.95}}
 local function wrap(a) return math.atan2(sin(a),cos(a)) end
 local function saved()
@@ -15,6 +16,9 @@ local function saved()
     return ForeverQOLDB.routeArrow
 end
 local USUAL=.8
+-- One fixed colour instead of green ahead and gold to the side. The colours that
+-- mean something else, such as blue for off the route, stay as they are.
+local paints={gold={1,.80,.22},green={.35,1,.45},blue={.40,.72,1},white={1,1,1},red={1,.36,.32},purple={.78,.52,1}}
 local function place()
     local db=saved()
     local scale=A.scale()
@@ -37,10 +41,20 @@ local function cell(texture,angle)
     texture:SetTexCoord(l,r,row/8,(row+1)/8)
 end
 local function draw(angle) cell(art,angle) end
+-- Transparency, and which of the three lines of text to show.
+local function look()
+    if not f then return end
+    f:SetAlpha(A.alpha())
+    words=A.words()
+    title:SetShown(words=="all")
+    big:SetShown(words~="none")
+end
 -- Green ahead, gold to the side.
 local function blend(texture,angle,alpha)
     local t=min(1,max(0,(abs(angle)-.25)/.6))
     local p,q=colours.ahead,colours.route
+    local own=paints[saved().color]
+    if own then p,q=own,own end
     texture:SetVertexColor(p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t,p[3]+(q[3]-p[3])*t,alpha)
 end
 -- The same arrow for the map pin.
@@ -146,8 +160,11 @@ local function build()
     small=text(-136,12,.80,.84,.90)
     f:SetScript("OnUpdate",function(_,dt)
         local over=f:IsMouseOver(-20,-10,24,-24)
-        if over and A.steep() then small:SetText("Click to level the camera")
-        elseif over and not saved().locked then small:SetText("Drag the arrow to move it") elseif note then small:SetText(note) end
+        local hover=over and (A.steep() and "Click to level the camera" or not saved().locked and "Drag the arrow to move it") or nil
+        if hover or note then small:SetText(hover or note) end
+        small:SetShown(hover~=nil or words=="all" or words=="short")
+        -- The preview looks around by itself, so every direction can be judged.
+        if A.sample then want,state,staleAt=wrap(sin(GetTime()*.6)*2.4),"route",nil end
         if not want then return end
         if staleAt and GetTime()>staleAt then want=nil;A.angle=nil;art:Hide();return end
         if state=="search" then
@@ -160,10 +177,13 @@ local function build()
         draw(shown);tint(shown)
     end)
     place()
+    look()
     f:Hide()
 end
 function A.open(heading)
     if not f then build() end
+    A.sample=nil
+    f:SetFrameStrata("HIGH")
     title:SetText(heading or "")
     f:Show()
 end
@@ -185,7 +205,7 @@ function A.search()
 end
 -- Without a position the last direction fades, then disappears.
 function A.lose()
-    if f and want and not staleAt then state,staleAt="old",GetTime()+.8 end
+    if f and want and not staleAt and not A.sample then state,staleAt="old",GetTime()+.8 end
 end
 function A.clear()
     want,shown,staleAt,A.angle=nil,nil,nil,nil
@@ -200,6 +220,7 @@ function A.say(heading,main,hint)
 end
 function A.close()
     halt()
+    A.sample=nil
     A.clear()
     if f then f:Hide() end
 end
@@ -208,6 +229,40 @@ function A.scale(v)
     return type(saved().scale)=="number" and max(.5,min(2,saved().scale)) or USUAL
 end
 function A.isOpen() return f~=nil and f:IsShown() end
+function A.alpha(v)
+    if v then saved().alpha=max(.2,min(1,v));look() end
+    return type(saved().alpha)=="number" and max(.2,min(1,saved().alpha)) or 1
+end
+function A.color(v)
+    if v then saved().color=paints[v] and v or nil end
+    return paints[saved().color] and saved().color or "auto"
+end
+-- all, short: without the name, distance: only the yards, none.
+function A.words(v)
+    if v then saved().words=v~="all" and v or nil;look() end
+    local w=saved().words
+    return (w=="short" or w=="distance" or w=="none") and w or "all"
+end
+function A.locked(v)
+    if v~=nil then saved().locked=v and true or nil end
+    return saved().locked==true
+end
+function A.reset()
+    local db=saved()
+    db.x,db.y,db.scale,db.locked,db.alpha,db.color,db.words=nil,nil,nil,nil,nil,nil,nil
+    if f then place();look() end
+end
+-- An example to set up its place and look with, anywhere. A real arrow goes first.
+function A.preview(on)
+    if not on then if A.sample then A.close() end;return end
+    if A.isOpen() then return end
+    A.open("Darkmaster Gandling")
+    A.aim(0,"route")
+    A.say("Darkmaster Gandling","125 yd","Going up")
+    A.sample=true
+    -- Above our settings window, which stands in the DIALOG layer.
+    f:SetFrameStrata("FULLSCREEN")
+end
 function A.option(cmd)
     if not f then build() end
     local db=saved()
@@ -216,7 +271,7 @@ function A.option(cmd)
     elseif cmd=="lock" then db.locked=true
     elseif cmd=="unlock" then db.locked=nil
     elseif cmd=="off" then if A.stop then A.stop() end;return
-    elseif cmd=="reset" then db.x,db.y,db.scale,db.locked=nil,nil,nil,nil
+    elseif cmd=="reset" then A.reset()
     else print("FQ Routes - /fqroute arrow <size 0.5 to 2>, lock, unlock, reset or off.");return end
     place()
     print("FQ Routes - Arrow size "..A.scale()..(db.locked and ", locked" or ", drag to move"))

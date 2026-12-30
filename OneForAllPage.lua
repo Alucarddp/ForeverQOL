@@ -20,6 +20,7 @@ local function rows()
         open("Dungeon upgrades","Which dungeons and bosses improve your gear the most.","ForeverQOLOpenDungeonUpgrades"),
         open("Gold & Farming","Gold per run, per hour and per dungeon.","ForeverQOLOpenSettings","Gold & Farming"),
         open("Loot rolls","What dropped, who rolled and who won.","ForeverQOLOpenLootRolls"),
+        open("Dungeon arrow and boss screen","Their size, colours and place, with a preview.","ForeverQOLOpenSettings","Dungeons"),
         open("All settings","Every option of Forever QOL.","ForeverQOLOpenSettings"),
         {type="heading",text="Dungeons"},
         {type="toggle",label="Boss screen",desc="Bosses, time and gold. Double-click a boss for the arrow, right-click for its loot.",

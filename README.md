@@ -8,7 +8,7 @@ This build is a **beta pending live validation**. Target: Forever 1.60.1 (local 
 
 Extract the ZIP so `Interface/AddOns/ForeverQOL/ForeverQOL.toc` exists directly. Avoid an extra nested ForeverQOL folder. Back up your existing addon and SavedVariables before upgrading. Install while the game is closed, then start the game. No external addon is required; the small embedded bag component is included with its licence.
 
-Open settings with `/fqol` or the minimap button. The settings hub has thirteen pages. Cooldown bar selection has its own panel. Existing settings and unknown saved keys are retained. Invalid layout records and malformed travel records are repaired individually. Some settings cannot change during combat.
+Open settings with `/fqol` or the minimap button. The settings hub has fourteen pages. Cooldown bar selection has its own panel. Existing settings and unknown saved keys are retained. Invalid layout records and malformed travel records are repaired individually. Some settings cannot change during combat.
 
 ## Behaviour and compatibility
 

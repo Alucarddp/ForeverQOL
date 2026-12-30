@@ -1,3 +1,13 @@
+# 0.1.411 - Settings page for the dungeon arrow and boss screen
+
+- New settings page "Dungeons" for the route arrow and the boss screen. Both can be opened there as an example outside a dungeon, to choose their look and drag them to their place.
+- Arrow: size, colour, opacity, which text it shows, and a lock. Size, colour and opacity also apply to the waypoint arrow.
+- Boss screen: size, background, 5 to 10 portraits in a row, and a lock. The row with time, bosses and gold and the route numbers can be hidden.
+- The example closes by itself when a fight starts, and clicking it never changes your target.
+- /fqroute settings opens the page. /fqroute bosses opens the example when you are not in a dungeon.
+- The boss screen, combat log and "Close dungeon trackers of other addons" options moved here from Maps & Routes.
+- Fixed: "Close dungeon trackers of other addons" had the explanation of the combat log, and the combat log had none. The same mix-up is fixed for the last two options under Tooltips.
+
 # 0.1.410 - Sharper FQ bar, much smaller save file
 
 - FQ bar: a new set of matching icons, sharper text and lines, and more room between the parts. It sits right against the top of the screen.

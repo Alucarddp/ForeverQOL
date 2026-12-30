@@ -632,14 +632,22 @@ end
 -- Boss screen -------------------------------------------------------------
 local P,cells,art,queue,tries={},{},nil,{},{}
 ns.DungeonPanel=P
-local SIZE,GAP,COLS,PAD=30,6,5,11
+local SIZE,GAP,PAD=30,6,11
 -- Title bar, then the numbers, then the portraits.
-local BAND,TOP=22,62
-local WIDE=COLS*SIZE+(COLS-1)*GAP+PAD*2
+local BAND=22
+local COLS,TOP,WIDE
+local function measure()
+    local v=ForeverQOLDB.bossPanelColumns
+    COLS=type(v)=="number" and max(5,min(10,floor(v))) or 5
+    TOP=ForeverQOLDB.bossPanelInfo==false and 34 or 62
+    WIDE=COLS*SIZE+(COLS-1)*GAP+PAD*2
+end
+-- The dungeon of the example that can be opened anywhere, see P.preview.
+local SAMPLE=289
 -- Clicking a portrait targets the boss, which only a secure button may do. That
 -- makes the whole screen protected: it cannot move, resize or hide in combat.
 local function locked() return InCombatLockdown and InCombatLockdown() and true or false end
-local frame,titleText,status,foot,go,wait,rule,rareText
+local frame,titleText,status,foot,go,wait,rule,rareText,purse
 local extras
 local function font(parent,size,r,g,b)
     local t=parent:CreateFontString(nil,"OVERLAY","GameFontNormal")
@@ -780,6 +788,7 @@ local function cell(i)
     -- After the secure click has targeted the boss. Runs once, on release.
     c:SetScript("PostClick",function(self,button,down)
         if down then return end
+        if P.sample then P.say("This is only an example",.75,.78,.86);return end
         local b,id=self.boss,ns.RouteBook.here()
         if not b or not id then return end
         local twice=self.at and self.atBoss==b and GetTime()-self.at<.4 or false
@@ -798,7 +807,7 @@ local function cell(i)
     end)
     c:SetScript("OnEnter",function(self)
         local b,id=self.boss,ns.RouteBook.here()
-        if not b or not id then return end
+        if not b or not id or P.sample then return end
         tip(self)
         GameTooltip:SetText(b.name,1,.82,.25)
         for _,item in ipairs(ns.DungeonTargets and ns.DungeonTargets(b.npc,b.name) or {}) do GameTooltip:AddLine("Your target: "..item,1,.82,.25) end
@@ -850,12 +859,14 @@ local function options(owner)
         local function choice(label,on,fn)
             if root.CreateRadio then root:CreateRadio(label,on,fn) else root:CreateButton((on() and "> " or "")..label,fn) end
         end
-        if run() then
+        if run() and not P.sample then
             root:CreateTitle("Run")
             root:CreateButton("Start a new run",function() ForeverQOLFarming.newRun();P.refresh() end)
         end
-        root:CreateTitle("Arrow")
-        root:CreateButton(T.on and "Stop the arrow" or "Follow the route",function() if T.on then T.stop() else T.start() end;P.refresh() end)
+        if not P.sample then
+            root:CreateTitle("Arrow")
+            root:CreateButton(T.on and "Stop the arrow" or "Follow the route",function() if T.on then T.stop() else T.start() end;P.refresh() end)
+        end
         root:CreateTitle("Click on a boss")
         root:CreateCheckbox("Mark it with a skull",skull,function() ForeverQOLDB.bossSkull=not skull();P.refresh() end)
         root:CreateTitle("Background")
@@ -866,9 +877,14 @@ local function options(owner)
         for _,v in ipairs({.7,.8,.9,1,1.15,1.3}) do
             choice(floor(v*100+.5).."%",function() return math.abs(P.size()-v)<.01 end,function() P.resize(v) end)
         end
+        if ForeverQOLOpenSettings then
+            root:CreateDivider()
+            root:CreateButton("All arrow and boss screen settings",function() ForeverQOLOpenSettings("Dungeons") end)
+        end
     end)
 end
 local function build()
+    measure()
     frame=CreateFrame("Frame","ForeverQOLDungeonPanel",UIParent,"BackdropTemplate")
     frame:SetSize(WIDE,200);frame:SetFrameStrata("MEDIUM")
     frame:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
@@ -876,7 +892,7 @@ local function build()
     look()
     frame:SetMovable(true);frame:SetClampedToScreen(true);frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart",function(self) if not locked() then P.moving=true;self:StartMoving() end end)
+    frame:SetScript("OnDragStart",function(self) if not locked() and not ForeverQOLDB.bossPanelLocked then P.moving=true;self:StartMoving() end end)
     frame:SetScript("OnDragStop",function(self)
         if not P.moving then return end
         P.moving=nil
@@ -893,11 +909,12 @@ local function build()
     cog:SetScript("OnClick",options)
     cog:SetScript("OnEnter",function(self) tip(self);GameTooltip:SetText("New run, arrow, skull mark, background and size",1,.82,0);GameTooltip:Show() end)
     cog:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    x:SetScript("OnClick",function() P.closed=ns.RouteBook.here() or true;P.hide();print("FQ Routes - /fqroute bosses shows this screen again."..(T.on and " /fqroute arrow off stops the arrow." or "")) end)
+    x:SetScript("OnClick",function() if P.sample then P.preview(false);return end;P.closed=ns.RouteBook.here() or true;P.hide();print("FQ Routes - /fqroute bosses shows this screen again."..(T.on and " /fqroute arrow off stops the arrow." or "")) end)
     status=CreateFrame("Button",nil,frame);status:SetSize(WIDE-PAD*2,14)
     status.text=font(status,10,.75,.75,.75);status.text:SetPoint("LEFT");status.text:SetWidth(WIDE-PAD*2);status.text:SetJustifyH("LEFT")
-    status:SetScript("OnClick",function() ns.RouteBook.controls() end)
+    status:SetScript("OnClick",function() if not P.sample then ns.RouteBook.controls() end end)
     status:SetScript("OnEnter",function(self)
+        if P.sample then return end
         tip(self);GameTooltip:SetText("Route recording",1,.82,.25)
         GameTooltip:AddLine(ns.RouteBook.blocked() and "Something else is tracked on the map, and the recorder needs that marker. Click to clear it." or "Click for the recording controls.",1,1,1,true);GameTooltip:Show()
     end)
@@ -915,6 +932,7 @@ local function build()
         local e=button(frame,b.name,WIDE-PAD*2)
         e:SetHeight(20);e.stop=b;extras[i]=e
         e:SetScript("OnClick",function()
+            if P.sample then P.say("This is only an example",.75,.78,.86);return end
             -- Vaelan came up by himself: a click sends him away and the bosses go on.
             if T.target()==b and T.manual~=b then T.passed=T.passed or {};T.passed[b.key]=true;T.replan=true
             elseif T.target()==b or T.manual==b then T.stop() else T.start(b) end
@@ -944,7 +962,7 @@ local function build()
         h:SetPoint("TOPLEFT",at,-BAND-4);v:SetPoint("TOPLEFT",at,-BAND-16)
         foot[i]={h,v}
     end
-    local purse=CreateFrame("Frame",nil,frame);purse:SetSize((WIDE-PAD*2)/3,28)
+    purse=CreateFrame("Frame",nil,frame);purse:SetSize((WIDE-PAD*2)/3,28)
     purse:SetPoint("TOPLEFT",PAD+(WIDE-PAD*2)*2/3,-BAND-3);purse:EnableMouse(true)
     purse:SetScript("OnEnter",function(self)
         local F,r=ForeverQOLFarming,run()
@@ -981,8 +999,28 @@ local function build()
     P.place()
     frame:Hide()
 end
+-- Everything that depends on the width of the screen or on the row of numbers.
+local function arrange()
+    measure()
+    local inner=WIDE-PAD*2
+    frame:SetWidth(WIDE)
+    titleText:SetWidth(WIDE-PAD-44)
+    status:SetWidth(inner);status.text:SetWidth(inner);go:SetWidth(inner)
+    local on=ForeverQOLDB.bossPanelInfo~=false
+    for i,pair in ipairs(foot) do
+        for k,t in ipairs(pair) do
+            t:SetWidth(inner/3);t:SetShown(on)
+            t:ClearAllPoints();t:SetPoint("TOPLEFT",PAD+(i-1)*inner/3,-BAND-(k==1 and 4 or 16))
+        end
+    end
+    purse:SetWidth(inner/3);purse:SetShown(on)
+    purse:ClearAllPoints();purse:SetPoint("TOPLEFT",PAD+inner*2/3,-BAND-3)
+    rule:ClearAllPoints()
+    rule:SetPoint("TOPLEFT",PAD,-TOP+5);rule:SetPoint("TOPRIGHT",-PAD,-TOP+5)
+end
 function P.place()
     if locked() then P.due=true;return end
+    arrange()
     local at=ForeverQOLDB.bossPanelAt
     local size=ForeverQOLDB.bossPanelScale
     frame:SetScale(type(size)=="number" and max(.6,min(1.6,size)) or 1)
@@ -994,7 +1032,42 @@ function P.hide()
     if not frame then return end
     if locked() then P.due,P.hideDue=true,true;print("FQ Routes - The boss screen closes after combat.");return end
     P.hideDue=nil
+    P.real()
     frame:Hide()
+    if ns.RefreshSettings then ns.RefreshSettings() end
+end
+-- Back from the example to the real screen.
+function P.real()
+    if not P.sample then return end
+    P.sample,P.note=nil,nil
+    frame:SetFrameStrata("MEDIUM")
+end
+-- An example with made-up progress, to set up the place and look of the screen
+-- anywhere. In a dungeon the real screen does that job.
+function P.preview(on)
+    if not on then if P.sample then P.hide() end;return end
+    if locked() then return end
+    local id=ns.RouteBook.here()
+    if id and T.list(id) then P.show(true);return end
+    if not frame then build() end
+    P.sample,P.note=SAMPLE,nil
+    -- Above our settings window, which stands in the DIALOG layer.
+    frame:SetFrameStrata("FULLSCREEN")
+    frame:Show()
+    P.refresh()
+end
+function P.flip() if frame and frame:IsShown() then P.hide() else P.preview(true) end end
+-- The switches and choices of the settings page.
+local keys={columns="bossPanelColumns",info="bossPanelInfo",numbers="bossPanelNumbers",locked="bossPanelLocked",skull="bossSkull"}
+function P.set(key,v)
+    ForeverQOLDB[keys[key]]=v
+    if frame then P.place();P.refresh() end
+end
+function P.columns() measure();return COLS end
+function P.reset()
+    for _,key in ipairs({"bossPanelAt","bossPanelScale","bossPanelOpacity","bossPanelColumns","bossPanelInfo","bossPanelNumbers","bossPanelLocked"}) do ForeverQOLDB[key]=nil end
+    if frame then look();P.place();P.refresh() end
+    if ns.BossLoot then ns.BossLoot.look() end
 end
 function P.size() return type(ForeverQOLDB.bossPanelScale)=="number" and max(.6,min(1.6,ForeverQOLDB.bossPanelScale)) or 1 end
 P.shade=opacity
@@ -1018,7 +1091,8 @@ local function clock(s)
 end
 function P.refresh()
     if not frame or not frame:IsShown() then return end
-    local id=ns.RouteBook.here()
+    local sample=P.sample
+    local id=sample or ns.RouteBook.here()
     local list=id and T.list(id)
     if not list then if not locked() then frame:Hide() end;return end
     local calm=not locked()
@@ -1033,18 +1107,18 @@ function P.refresh()
         P.list,P.listID=all,id
     end
     list=P.list
-    T.located(id,{key=""})
+    if not sample then T.located(id,{key=""}) end
     T.dirty,P.stale=nil,nil
     titleText:SetText(ns.RouteBook.name(id))
     -- Number the default route once some of it is known.
     local place={}
     local n=0
-    if P.orderMap~=map or P.orderID~=id then
+    if not sample and (P.orderMap~=map or P.orderID~=id) then
         P.orderID,P.order=id,T.order(id,T.lastFix)
         P.orderMap=map
     end
     local left=false
-    for _,b in ipairs(P.order or {}) do
+    for _,b in ipairs(not sample and P.order or {}) do
         if here(b,ns.RouteBook.wing()) and T.onRoute(id,b) then n=n+1;place[b]=n;left=left or not T.dead(id,b) end
     end
     -- Everything the arrow can lead to is dead: offer a new run instead.
@@ -1063,8 +1137,25 @@ function P.refresh()
             local px,py=PAD+(k%COLS)*step,y-floor(k/COLS)*step
             if c.px~=px or c.py~=py then c.px,c.py=px,py;c:ClearAllPoints();c:SetPoint("TOPLEFT",px,py) end
         end
-        if calm and (c.boss~=b or c.skull~=skull()) then c.boss,c.skull=b,skull();c:SetAttribute("macrotext1",macro(b)) end
-        local dead,route,there=T.dead(id,b),T.onRoute(id,b),T.located(id,b)
+        if calm and (c.boss~=b or c.skull~=skull() or c.sample~=sample) then
+            c.boss,c.skull,c.sample=b,skull(),sample
+            -- A click on the example must not touch your target.
+            c:SetAttribute("macrotext1",not sample and macro(b) or nil)
+        end
+        local dead,route,there,lead,mine,up,wish,spot
+        if sample then
+            -- Two dead, the arrow on the third, the fifth targeted, a rare one up.
+            route,there=i<=P.main,true
+            dead,lead,mine,up,wish=i<=2,i==3,i==5,i==P.main+1,i==4
+            spot=route and not dead and i
+        else
+            dead,route,there=T.dead(id,b),T.onRoute(id,b),T.located(id,b)
+            lead,mine=T.target()==b,targeted(b)
+            up=b.optional and seen[b.key] and not dead
+            wish=not dead and ns.DungeonTargets and ns.DungeonTargets(b.npc,b.name)~=nil or false
+            spot=not dead and place[b]
+        end
+        if ForeverQOLDB.bossPanelNumbers==false then spot=nil end
         if route then total=total+1;if dead then down=down+1 end end
         local look=b.npc and display(b.npc)
         local drawn=look and type(SetPortraitTextureFromCreatureDisplayID)=="function" and pcall(SetPortraitTextureFromCreatureDisplayID,c.face,look)
@@ -1072,11 +1163,8 @@ function P.refresh()
         if c.face.SetDesaturated then c.face:SetDesaturated(dead or not there) end
         c.face:SetAlpha(dead and .4 or not there and .5 or route and 1 or .7)
         c.tick:SetShown(dead)
-        c.wish:SetShown(not dead and ns.DungeonTargets and ns.DungeonTargets(b.npc,b.name)~=nil or false)
-        local spot=not dead and place[b]
+        c.wish:SetShown(wish)
         c.number:SetText(spot and tostring(spot) or "");c.badge:SetShown(spot and true or false)
-        local lead,mine=T.target()==b,targeted(b)
-        local up=b.optional and seen[b.key] and not dead
         if up then
             if c.face.SetDesaturated then c.face:SetDesaturated(false) end
             c.face:SetAlpha(1)
@@ -1105,7 +1193,7 @@ function P.refresh()
         go:ClearAllPoints();go:SetPoint("TOPLEFT",PAD,y)
     end
     if P.done and not T.on then y=y-24 end
-    local stops=T.stops(id)
+    local stops=sample and {wayOut} or T.stops(id)
     for i,e in ipairs(extras) do
         local b=e.stop
         local on=b==wayOut or stops[1]==b
@@ -1123,12 +1211,19 @@ function P.refresh()
     end
     y=y-24
     if calm then status:ClearAllPoints();status:SetPoint("TOPLEFT",PAD,y) end
-    local note,bad=ns.RouteBook.status()
+    local note,bad
+    if sample then note="Example. Drag it to its place" else note,bad=ns.RouteBook.status() end
     if P.note and GetTime()<P.noteUntil then
         status.text:SetText(P.note);status.text:SetTextColor(P.noteColor[1],P.noteColor[2],P.noteColor[3])
     else
         P.note=nil
         status.text:SetText(note);status.text:SetTextColor(bad and 1 or .72,bad and .55 or .78,bad and .42 or .86)
+    end
+    if sample then
+        foot[1][2]:SetText("24:10");foot[2][2]:SetText(("%d / %d"):format(down,total))
+        foot[3][2]:SetText("12|cffffd84ag|r 40|cffc8d0dcs|r")
+        if calm then frame:SetHeight(-y+21) end
+        return
     end
     local r=run()
     if r and r.map~=id then r=nil end
@@ -1143,15 +1238,16 @@ end
 function P.show(force)
     local id=ns.RouteBook.here()
     if locked() then P.due=true;if id and T.list(id) and (force or ForeverQOLDB.dungeonPanel~=false and P.closed~=id) then P.showDue,P.hideDue=true,nil end;return end
-    if not id or not T.list(id) or not ForeverQOLDB then if frame then frame:Hide() end return end
+    if not id or not T.list(id) or not ForeverQOLDB then if frame and not P.sample then frame:Hide() end return end
     if not force and (ForeverQOLDB.dungeonPanel==false or P.closed==id) then return end
     if force then P.closed=nil end
     if not frame then build() end
+    P.real()
     frame:Show()
     ns.RouteBook.quiet()
     P.refresh()
 end
-function P.isShown() return frame~=nil and frame:IsShown() end
+function P.isShown() return frame~=nil and frame:IsShown() and not P.sample end
 function ForeverQOLToggleDungeonPanel()
     ForeverQOLDB.dungeonPanel=ForeverQOLDB.dungeonPanel==false
     if ForeverQOLDB.dungeonPanel then P.show(true) else P.hide() end
@@ -1208,7 +1304,7 @@ if ForeverQOLFarming then
 end
 -- A rare or optional boss is up: say so once per run.
 local function spot(unit)
-    local id=frame and frame:IsShown() and ns.RouteBook.here()
+    local id=P.isShown() and ns.RouteBook.here()
     if not id then return end
     local who,guid=text(read(UnitName,unit)),text(read(UnitGUID,unit))
     local npc=guid and tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "")
@@ -1248,6 +1344,7 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
     if event=="PLAYER_REGEN_DISABLED" then
         -- Last moment before the screen locks: let go of it if it is being dragged.
         if P.moving then P.moving=nil;frame:StopMovingOrSizing() end
+        P.preview(false);ns.RouteArrow.preview(false)
         return
     elseif event=="PLAYER_REGEN_ENABLED" then
         if not P.due then return end
@@ -1263,6 +1360,7 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
     end
     local id=ns.RouteBook.here()
     if event=="PLAYER_ENTERING_WORLD" then
+        P.preview(false);ns.RouteArrow.preview(false)
         T.finished=nil
         if id~=leftID or not leftAt or GetTime()-leftAt>1800 then killed,seen={},{} end
         if P.closed~=id then P.closed=nil end

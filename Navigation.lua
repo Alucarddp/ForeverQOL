@@ -248,6 +248,7 @@ local note,away="",0
 -- The look of the dungeon arrow, and its size setting: /fqroute arrow 0.8
 local function resize()
     local s=ns.RouteArrow.scale()
+    hud:SetAlpha(ns.RouteArrow.alpha())
     if hud.size==s then return end
     hud.size=s
     hud:SetSize(260*s,178*s)

@@ -138,6 +138,11 @@ function ForeverQOLCreateSettingsIcon(parent,name,size)
         icon:SetTexCoord(.08,.92,.08,.92)
         return icon
     end
+    if name=="Dungeons" then
+        icon:SetTexture("Interface\\Icons\\INV_Misc_Bone_HumanSkull_01")
+        icon:SetTexCoord(.08,.92,.08,.92)
+        return icon
+    end
     icon:SetTexture(root.."SettingsIcons.tga",nil,nil,"LINEAR")
     local x,y=index%8,math.floor(index/8)
     icon:SetTexCoord(x/8,(x+1)/8,y/2,(y+1)/2)

@@ -68,7 +68,7 @@ local parts={
         {"Crafting help","Batch timer, and item comparison at trainers.",{{"Professions","Crafting batch timer"},{"Professions","Shift-hover trainer item comparisons"}}},
     }},
 }
-local function arrowOption() return option("Maps & Routes","Dungeon boss screen") end
+local function arrowOption() return option("Dungeons","Dungeon boss screen") end
 local function value(entry)
     local ok,v=pcall(entry.get)
     return ok and v and true or false
@@ -98,8 +98,8 @@ local function changed()
     return false
 end
 local function arrowOnly()
-    local keep,log=option("General","Minimap button"),option("Maps & Routes","Combat log in dungeons")
-    local arrow,close=arrowOption(),option("Maps & Routes","Close dungeon trackers of other addons")
+    local keep,log=option("General","Minimap button"),option("Dungeons","Combat log in dungeons")
+    local arrow,close=arrowOption(),option("Dungeons","Close dungeon trackers of other addons")
     each(function(entry) if entry~=keep and entry~=log and entry~=arrow and entry~=close then assign(entry,false) end end)
     assign(arrow,true)
 end
@@ -479,7 +479,7 @@ local function dungeon()
     text(p,6,-230,604,ForeverQOLUIFontSmall,"|cff82e7c0Ready to use:|r Scholomance, Stratholme, Blackrock Spire, Dire Maul, Stormwind Stockade, and Blackrock Depths up to the Emperor. Clear any other dungeon once, and the arrow knows the way next time.",.74,.83,.94)
     text(p,0,-272,250,ForeverQOLUIFontSection,"Boss screens of other addons",.93,.97,1)
     local hint=text(p,256,-275,360,ForeverQOLUIFontSmall)
-    local function closing() return option("Maps & Routes","Close dungeon trackers of other addons") end
+    local function closing() return option("Dungeons","Close dungeon trackers of other addons") end
     local auto=check(p,0,-292,616,"Keep them closed for me","They no longer open by themselves in a dungeon. Loot lists and other windows keep working.",
         function() local e=closing() return e and value(e) or false end,function(on) assign(closing(),on) end)
     p.updates[3]=auto.refresh

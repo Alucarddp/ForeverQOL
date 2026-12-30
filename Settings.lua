@@ -67,7 +67,9 @@ local options={
         option("Zone entrance arrows",flag("zoneLinks"),toggle("zoneLinks","ForeverQOLToggleZoneLinks")),
         option("Boat docks and shipping routes",flag("boatDocks"),toggle("boatDocks","ForeverQOLToggleDocks")),
         option("Blue player map marker",flag("highResolutionPlayerMarker"),toggle("highResolutionPlayerMarker","ForeverQOLTogglePlayerMarker")),
-        option("Dungeon boss screen",flag("dungeonPanel"),toggle("dungeonPanel","ForeverQOLToggleDungeonPanel")),
+    },
+    Dungeons={
+        option("Dungeon boss screen",flag("dungeonPanel"),toggle("dungeonPanel","ForeverQOLToggleDungeonPanel"),"Shows bosses, time and gold in dungeons with routes. Click a boss to target it, double-click for the arrow, right-click for its loot."),
         option("Close dungeon trackers of other addons",function() return ForeverQOLDB.closeOtherTrackers==true end,function(v) if ns.CloseOtherTrackers then ns.CloseOtherTrackers(v) end end,"Keeps the dungeon trackers of Dungeon Journal and OneForAll closed, so only the Forever QOL boss screen opens. Their loot lists and other windows keep working."),
         option("Combat log in dungeons",function() return ForeverQOLDB.dungeonLog==true end,function(v) if ns.DungeonLog then ns.DungeonLog.set(v) end end,"Starts /combatlog by itself when you enter a dungeon and stops it a few minutes after you leave. The files are saved in the game's Logs folder and can grow large."),
     },
@@ -111,13 +113,14 @@ local window,content
 local current="General"
 local pages,nav={},{}
 local selectPage,refresh
-local order={"General","Buffing","Bags","Group Finder","Maps & Routes","Travel Timers","Gold & Farming","Professions","FQ Upgrades","Tooltips","Combat","Character Export","About"}
+local order={"General","Buffing","Bags","Group Finder","Maps & Routes","Dungeons","Travel Timers","Gold & Farming","Professions","FQ Upgrades","Tooltips","Combat","Character Export","About"}
 local descriptions={
     General="Everyday conveniences and access to Forever QOL.",
     Buffing="Scroll-up casting and your character's party assignments.",
     Bags="Combined inventory, reagents and movable bag windows.",
     ["Group Finder"]="Compact listings, role filters and hidden summon services.",
     ["Maps & Routes"]="Zone connections, map markers and waypoint routes.",
+    Dungeons="The route arrow and the boss screen: what they do and how they look.",
     ["Travel Timers"]="Flight countdowns, sleeping bag progress and timer appearance.",
     ["Gold & Farming"]="Gold balances, dungeon farming performance and run history.",
     Professions="Crafting, reagent purchases and recipe price totals.",
@@ -131,6 +134,7 @@ local notes={
     Buffing="One scroll casts one spell. Choices prepare out of combat; party frames can use their prepared spell in combat. Unlearned spells are skipped.",
     ["Group Finder"]="Light up the role you play to see only groups with room for it. Choose Blizzard list for the standard results.",
     ["Maps & Routes"]="Click a placed map pin to start its waypoint, or enter /fqway. Map options affect FQOL's own markers.",
+    Dungeons="The examples open anywhere, so you can set everything up outside a dungeon. Drag them to their place. They close with this window.",
     ["Travel Timers"]="Polestar's visible flight bar takes priority. Its boat alerts keep their own settings.",
     Combat="Normal left-click targets. The default Purify binding is Shift + left-click; Druids use Abolish Poison or Cure Poison.",
     Tooltips="Changes appear when the tooltip opens again. Gear scores are estimates, not a complete simulation.",
@@ -175,7 +179,7 @@ end
 -- Full-colour sidebar art, independent of the smaller header and action icons.
 local navArt={
     General="INV_Misc_Gear_01", Buffing="Spell_Holy_WordFortitude", Bags="INV_Misc_Bag_10",
-    ["Group Finder"]="INV_Misc_GroupNeedMore", ["Maps & Routes"]="INV_Misc_Map_01",
+    ["Group Finder"]="INV_Misc_GroupNeedMore", ["Maps & Routes"]="INV_Misc_Map_01", Dungeons="INV_Misc_Bone_HumanSkull_01",
     ["Travel Timers"]="INV_Misc_PocketWatch_01", Professions="Trade_BlackSmithing",
     Tooltips="INV_Misc_Spyglass_03", Combat="INV_Sword_04",
     ["Character Export"]="INV_Misc_Note_01", About="INV_Misc_Book_09",
@@ -193,8 +197,8 @@ local function navIcon(button,name)
 end
 local function menuButton(parent,name,i)
     local b=CreateFrame("Button",nil,parent)
-    b:SetSize(166,38)
-    b:SetPoint("TOPLEFT",12,-91-(i-1)*42)
+    b:SetSize(166,36)
+    b:SetPoint("TOPLEFT",12,-91-(i-1)*39)
     local fill=b:CreateTexture(nil,"BACKGROUND")
     fill:SetAllPoints()
     ForeverQOLBlueBand(fill,true)
@@ -242,43 +246,32 @@ local function action(parent,label,x,y,width,callback,page,iconName)
     b:SetScript("OnClick",function() if not combat() then callback(); refresh() end end)
     page.buttons[#page.buttons+1]=b; return b
 end
--- Short pages have room to explain each setting beside its checkbox.
-local descriptionsByRow={
-    Bags={
-        "Keep regular items and crafting reagents together in one inventory.",
-        "Grab a bag by its title to reposition it.",
-        "Hide the extra bag and keyring buttons while keeping their contents available.",
-        "Hold an upgrade to mark the best ring, trinket or weapon slot on your character sheet.",
-    },
-    ["Maps & Routes"]={
-        "Show where paths cross into neighbouring zones.",
-        "Show dock locations and the routes between them.",
-        "Use a high-resolution blue marker for your position on the map.",
-        "Show bosses, time and gold in dungeons with routes. Click a boss to target it, double-click for the arrow, right-click for its loot.",
-        "Start /combatlog by itself in every dungeon.",
-    },
-    ["Group Finder"]={
-        "Update your role when your talent specialization changes.",
-        "Use the compact results list and role filters.",
-        "Shift-click a group to send the message below to its leader.",
-        "Hide suspected adverts and listings you mark as spam.",
-    },
-    Professions={
-        "Hold Shift on a recipe to see the estimated reagent cost.",
-        "Use the selected craft quantity to calculate missing materials.",
-        "See how long the current crafting batch has left.",
-        "Hold Shift over a trainer recipe to compare the item with your gear.",
-    },
-    ["Travel Timers"]={
-        "Show your destination and estimated time remaining while flying.",
-        "Open the flight map directly when talking to a flight master.",
-        "Show the time until the next sleeping bag stack.",
-    },
-    Tooltips={
-        "Show how many copies you carry and how many are in the bank.",
-        "Compare equipment using the specialization and weights below.",
-        "Mark the reward with the highest vendor price.",
-    },
+-- Short pages have room to explain each setting beside its checkbox. Named after the
+-- setting, so a new one cannot shift the explanations of the others.
+local explained={Bags=true,["Maps & Routes"]=true,["Group Finder"]=true,Professions=true,["Travel Timers"]=true,Tooltips=true}
+local explain={
+    ["One combined bag, including reagents"]="Keep regular items and crafting reagents together in one inventory.",
+    ["Drag bag titles to move them"]="Grab a bag by its title to reposition it.",
+    ["Show only the backpack button"]="Hide the extra bag and keyring buttons while keeping their contents available.",
+    ["Green upgrade arrows in bags and bank"]="Hold an upgrade to mark the best ring, trinket or weapon slot on your character sheet.",
+    ["Zone entrance arrows"]="Show where paths cross into neighbouring zones.",
+    ["Boat docks and shipping routes"]="Show dock locations and the routes between them.",
+    ["Blue player map marker"]="Use a high-resolution blue marker for your position on the map.",
+    ["Use current spec role"]="Update your role when your talent specialization changes.",
+    ["Compact group search"]="Use the compact results list and role filters.",
+    ["Shift-click whisper"]="Shift-click a group to send the message below to its leader.",
+    ["Spam filter"]="Hide suspected adverts and listings you mark as spam.",
+    ["Instant recipe price totals (hold Shift)"]="Hold Shift on a recipe to see the estimated reagent cost.",
+    ["Buy recipe reagents at vendors"]="Use the selected craft quantity to calculate missing materials.",
+    ["Crafting batch timer"]="See how long the current crafting batch has left.",
+    ["Shift-hover trainer item comparisons"]="Hold Shift over a trainer recipe to compare the item with your gear.",
+    ["Show ForeverQOL flight bar"]="Show your destination and estimated time remaining while flying.",
+    ["Skip flight master dialogue"]="Open the flight map directly when talking to a flight master.",
+    ["Sleeping bag stack countdown"]="Show the time until the next sleeping bag stack.",
+    ["Carried / bank item counts"]="Show how many copies you carry and how many are in the bank.",
+    ["Gear score comparisons in tooltips"]="Compare equipment using the specialization and weights below.",
+    ["Show my other specs on item tooltips"]="Show whether an item is an upgrade for the specs you are not playing.",
+    ["Highlight highest-value quest reward"]="Mark the reward with the highest vendor price.",
 }
 local function switch(parent,entry,x,y,page,description)
     local row=CreateFrame("Frame",nil,parent)
@@ -562,6 +555,63 @@ function ForeverQOLOpenMiniAssignments()
     mini:Raise()
     refresh()
 end
+-- Arrow and boss screen, each with an example that opens outside a dungeon too.
+local function dungeonPage(p,features,y)
+    local arrow,panel=ns.RouteArrow,ns.DungeonPanel
+    if ForeverQOLOpenSetup then
+        action(features,"Boss screens of other addons",395,-90,330,function() window:Hide(); ForeverQOLOpenSetup("dungeon") end,p)
+    end
+    -- A choice whose button names the setting as well as its value.
+    local function pick(c,x,row,width,label,list,get,set)
+        selector(c,x,row,width,function()
+            local v=get()
+            for _,entry in ipairs(list) do if entry[1]==v then return v,label..": "..entry[2] end end
+            return v,label..": "..tostring(v)..(type(v)=="number" and "%" or "")
+        end,function() return list end,set,p)
+    end
+    local function percent(values)
+        local list={}
+        for _,v in ipairs(values) do list[#list+1]={v,v.."%"} end
+        return list
+    end
+    local function whole(v) return math.floor(v*100+.5) end
+    -- The caption says what a click does now.
+    local function flipper(c,row,caption,fn)
+        local b=action(c,caption(),16,row,220,fn,p)
+        p.updates[#p.updates+1]=function() b:SetText(caption()) end
+    end
+    local c=card(p.frame,"Dungeon arrow",y,124)
+    pick(c,16,-44,150,"Size",percent({50,60,70,80,90,100,120,150,200}),function() return whole(arrow.scale()) end,function(v) arrow.scale(v/100) end)
+    pick(c,174,-44,202,"Colour",{{"auto","green and gold"},{"gold","gold"},{"green","green"},{"blue","blue"},{"white","white"},{"red","red"},{"purple","purple"}},
+        function() return arrow.color() end,function(v) arrow.color(v) end)
+    pick(c,384,-44,154,"Opacity",percent({100,90,80,70,60,50,40,30}),function() return whole(arrow.alpha()) end,function(v) arrow.alpha(v/100) end)
+    pick(c,546,-44,208,"Text",{{"all","everything"},{"short","no boss name"},{"distance","distance only"},{"none","none"}},
+        function() return arrow.words() end,function(v) arrow.words(v) end)
+    flipper(c,-84,function() return arrow.sample and "Close the example" or "Show an example" end,function() arrow.preview(not arrow.sample) end)
+    action(c,"Reset arrow",220,-84,150,function() arrow.reset() end,p)
+    switch(c,option("Lock the arrow in place",function() return arrow.locked() end,function(v) arrow.locked(v) end,
+        "The arrow can no longer be dragged. Size, colour and opacity also apply to the waypoint arrow, which has a place of its own."),389,-83,p)
+    if not panel then return end
+    c=card(p.frame,"Dungeon boss screen",y-136,204)
+    pick(c,16,-44,170,"Size",percent({70,80,90,100,115,130,150}),function() return whole(panel.size()) end,function(v) panel.resize(v/100) end)
+    pick(c,194,-44,230,"Background",{{0,"none"},{25,"25%"},{50,"50%"},{75,"75%"},{100,"solid"}},function() return whole(panel.shade()) end,function(v) panel.opacity(v/100) end)
+    pick(c,432,-44,322,"Portraits in a row",{{5,"5"},{6,"6"},{7,"7"},{8,"8"},{10,"10"}},function() return panel.columns() end,function(v) panel.set("columns",v~=5 and v or nil) end)
+    local function on(key) return function() return ForeverQOLDB[key]~=false end end
+    local function shown(key) return function(v) if v then panel.set(key,nil) else panel.set(key,false) end end end
+    for i,entry in ipairs({
+        option("Time, bosses and gold",on("bossPanelInfo"),shown("info"),"The row of numbers below the dungeon name."),
+        option("Route numbers on the portraits",on("bossPanelNumbers"),shown("numbers"),"The order in which the arrow leads you past the bosses."),
+        option("Mark a clicked boss with a skull",on("bossSkull"),function(v) panel.set("skull",v) end,"Only outside combat, and only when the boss is in range."),
+        option("Lock the boss screen in place",function() return ForeverQOLDB.bossPanelLocked==true end,function(v) panel.set("locked",v or nil) end,"The boss screen can no longer be dragged."),
+    }) do switch(c,entry,14+((i-1)%2)*375,-83-math.floor((i-1)/2)*40,p) end
+    flipper(c,-164,function()
+        if panel.sample then return "Close the example" end
+        local id=ns.RouteBook.here()
+        if id and ns.DungeonTour.list(id) then return panel.isShown() and "Hide the boss screen" or "Show the boss screen" end
+        return "Show an example"
+    end,function() panel.flip() end)
+    action(c,"Reset boss screen",220,-164,190,function() panel.reset() end,p)
+end
 local function buildPage(name)
     local p={updates={},buttons={},fixedButtons=name=="Character Export" or name=="FQ Upgrades"}
     p.frame=CreateFrame("Frame",nil,window)
@@ -582,7 +632,7 @@ local function buildPage(name)
         end
     end
     local rows=math.ceil(#entries/2)
-    local info=descriptionsByRow[name]
+    local info=explained[name]
     -- The assignments below leave room for three normal rows.
     local step=name=="Buffing" and rows>3 and 35 or 42
     local height=info and 46+#entries*60 or rows*step+(step==42 and 48 or 46)
@@ -592,7 +642,7 @@ local function buildPage(name)
         local c=card(p.frame,"Features",0,height,name); features=c
         for i,entry in ipairs(entries) do
             if info then
-                switch(c,entry,16,-43-(i-1)*60,p,info[i])
+                switch(c,entry,16,-43-(i-1)*60,p,explain[entry.label] or entry.hint or "")
             else
                 switch(c,entry,16+((i-1)%2)*375,(step==42 and -46 or -43)-math.floor((i-1)/2)*step,p)
             end
@@ -668,22 +718,9 @@ local function buildPage(name)
         action(c,"Save",654,-66,88,save,p)
     elseif name=="Maps & Routes" then
         action(p.frame,"Open route editor",16,y,190,function() window:Hide(); ForeverQOLNavigationCommand("route","") end,p)
-        if ForeverQOLOpenSetup then
-            action(p.frame,"Boss screens of other addons",220,y,280,function() window:Hide(); ForeverQOLOpenSetup("dungeon") end,p)
-        end
-        local panel=ns.DungeonPanel
-        if panel then
-            local c=card(p.frame,"Dungeon boss screen",y-40,95)
-            local shades,sizes={},{}
-            for _,v in ipairs({0,25,50,75,100}) do shades[#shades+1]={v,v==0 and "No background" or v==100 and "Solid background" or "Background "..v.."%"} end
-            for _,v in ipairs({70,80,90,100,115,130}) do sizes[#sizes+1]={v,"Size "..v.."%"} end
-            selector(c,16,-44,240,function()
-                local v=math.floor(panel.shade()*100+.5)
-                return v,v==0 and "No background" or v==100 and "Solid background" or "Background "..v.."%"
-            end,function() return shades end,function(v) panel.opacity(v/100) end,p)
-            selector(c,272,-44,200,function() local v=math.floor(panel.size()*100+.5); return v,"Size "..v.."%" end,
-                function() return sizes end,function(v) panel.resize(v/100) end,p)
-        end
+        action(p.frame,"Arrow size and look",220,y,220,function() selectPage("Dungeons") end,p)
+    elseif name=="Dungeons" then
+        dungeonPage(p,features,y)
     elseif name=="Combat" then
         action(p.frame,"Cooldown bar options",16,y,200,function() window:Hide(); ForeverQOLCooldownSettings() end,p)
         local c=card(p.frame,"Dispel click binding (Priest / Paladin / Druid)",y-48,95)
@@ -743,7 +780,7 @@ local function buildPage(name)
         text(p.frame,"Class buff assignments are character-specific. Other existing preferences remain shared.\nThe map protected-action issue is still under investigation; it is not marked resolved by this settings update.",16,-238,725,"GameFontHighlightSmall"):SetTextColor(.65,.7,.8)
     end
     if notes[name] and name~="Buffing" then
-        local extra={["Group Finder"]=200,["Travel Timers"]=220,Combat=143,Tooltips=208,["Maps & Routes"]=30}
+        local extra={["Group Finder"]=200,["Travel Timers"]=220,Combat=143,Tooltips=208,["Maps & Routes"]=30,Dungeons=340}
         local top=height+(extra[name] and extra[name]+16 or 0)+12
         local note=text(p.frame,notes[name],16,-top,738,"GameFontHighlightSmall")
         note:SetTextColor(.68,.79,.91); note:SetWordWrap(true)
@@ -776,6 +813,8 @@ selectPage=function(name)
     for key,b in pairs(nav) do b.selectFeature(key==name) end
     refresh()
 end
+-- For our own windows, when something the page shows has changed elsewhere.
+ns.RefreshSettings=function() if window and window:IsShown() then refresh() end end
 function ForeverQOLOpenSettings(name,tab)
     if not ForeverQOLDB then return end
     if not window then
@@ -831,6 +870,10 @@ function ForeverQOLOpenSettings(name,tab)
         local done=CreateFrame("Button",nil,window,"BackdropTemplate")
         settingsButton(done)
         done:SetSize(84,30); done:SetPoint("BOTTOMRIGHT",-20,10); done:SetText("Close"); done:SetScript("OnClick",function() window:Hide() end)
+        window:HookScript("OnHide",function()
+            if ns.DungeonPanel then ns.DungeonPanel.preview(false) end
+            if ns.RouteArrow then ns.RouteArrow.preview(false) end
+        end)
         window:SetScript("OnEvent",function()
             if window:IsShown() then ForeverQOLFitWindow(window,1000,700); refresh() end
         end)
