@@ -1,0 +1,1278 @@
+-- Dungeon boss screen and boss-to-boss guidance on our own recorded map.
+local _,ns=...
+local T={}
+ns.DungeonTour=T
+local sqrt,floor,max,min,abs=math.sqrt,math.floor,math.max,math.min,math.abs
+local function public(v) return not issecretvalue or not issecretvalue(v) end
+local function text(v) return public(v) and type(v)=="string" and v~="" and v or nil end
+local function read(fn,...)
+    if type(fn)~="function" then return end
+    local ok,a=pcall(fn,...)
+    if ok and public(a) then return a end
+end
+-- Name, creature ID and whether the boss is optional. Optional bosses are
+-- summoned, rare or a detour, and stay off the default route until added.
+local O=true
+local bosses={
+    [289]={{"Kirtonos the Herald",10506,O},{"Blood Steward of Kirtonos",14861,O},{"Jandice Barov",10503},{"Rattlegore",11622},
+        {"Death Knight Darkreaver",14516,O},{"Kormok",16118,O},{"Marduk Blackpool",10433},{"Vectus",10432},{"Ras Frostwhisper",10508},
+        {"Instructor Malicia",10505},{"Doctor Theolen Krastinov",11261},{"Lorekeeper Polkelt",10901},{"The Ravenian",10507},
+        {"Lord Alexei Barov",10504},{"Lady Illucia Barov",10502},{"Darkmaster Gandling",1853}},
+    [329]={{"The Unforgiven",10516},{"Timmy the Cruel",10808},{"Malor the Zealous",11032},{"Cannon Master Willey",10997},
+        {"Archivist Galford",10811},{"Balnazzar",10813},{"Magistrate Barthilas",10435},{"Baroness Anastari",10436},
+        {"Nerub'enkan",10437},{"Maleki the Pallid",10438},{"Ramstein the Gorger",10439},{"Baron Rivendare",10440},
+        {"Hearthsinger Forresten",10558,O},{"Skul",10393,O},{"Stonespine",10809,O},{"Postmaster Malown",11143,O}},
+    [429]={{"Zevrim Thornhoof",11490},{"Hydrospawn",13280},{"Lethtendris",14327},{"Alzzin the Wildshaper",11492},{"Pusillin",14354,O},
+        {"Tendris Warpwood",11489},{"Illyanna Ravenoak",11488},{"Magister Kalendris",11487},{"Immol'thar",11496},{"Prince Tortheldrin",11486},{"Tsu'zee",11467,O},{"Lord Hel'nurath",14506,O},
+        {"Guard Mol'dar",14326},{"Stomper Kreeg",14322},{"Guard Fengus",14321},{"Guard Slip'kik",14323},{"Captain Kromcrush",14325},{"King Gordok",11501},{"Cho'Rush the Observer",14324,O}},
+    [229]={{"Highlord Omokk",9196},{"Shadow Hunter Vosh'gajin",9236},{"War Master Voone",9237},{"Mother Smolderweb",10596},
+        {"Quartermaster Zigris",9736},{"Halycon",10220},{"Gizrul the Slavener",10268},{"Overlord Wyrmthalak",9568},{"Urok Doomhowl",10584,O},
+        {"Pyroguard Emberseer",9816},{"Solakar Flamewreath",10264},{"Goraluk Anvilcrack",10899},{"Warchief Rend Blackhand",10429},
+        {"The Beast",10430},{"Lord Valthalak",16042,O},{"General Drakkisath",10363},{"Jed Runewatcher",10509,O}},
+    [230]={{"High Interrogator Gerstahn",9018},{"Lord Roccor",9025},{"Houndmaster Grebmar",9319},{"Pyromancer Loregrain",9024},
+        {"Fineous Darkvire",9056},{"Warder Stilgiss",9041},{"Lord Incendius",9017},{"Bael'Gar",9016},{"General Angerforge",9033},
+        {"Golem Lord Argelmach",8983},{"Hurley Blackbreath",9537},{"Phalanx",9502},{"Ribbly Screwspigot",9543},{"Plugger Spazzring",9499},
+        {"Ambassador Flamelash",9156},{"The Seven",9039},{"Magmus",9938},{"Emperor Dagran Thaurissan",9019}},
+    [349]={{"Noxxion",13282},{"Razorlash",12258},{"Lord Vyletongue",12236},{"Celebras the Cursed",12225},{"Tinkerer Gizlock",13601},
+        {"Landslide",12203},{"Rotgrip",13596},{"Princess Theradras",12201},{"Meshlok the Harvester",12237,O}},
+    [109]={{"Atal'alarion",8580},{"Jammal'an the Prophet",5710},{"Dreamscythe",5721},{"Weaver",5720},{"Morphaz",5719},{"Hazzas",5722},
+        {"Shade of Eranikus",5709},{"Avatar of Hakkar",8443,O}},
+    [34]={{"Targorr the Dread",1696},{"Kam Deepfury",1666},{"Hamhock",1717},{"Dextren Ward",1663},{"Bazil Thredd",1716},{"Bruegal Ironknuckle",1720,O}},
+    [2974]={},
+    [3001]={},
+}
+-- Dungeons with several wings: how many bosses in the lists above belong to each.
+local wings={[229]={{"lbrs",9},{"ubrs",8}},[329]={{"living",6},{"undead",6}},[429]={{"dme",5},{"dmw",7},{"dmn",7}}}
+local function norm(s) return (s:lower():gsub("[^%w%s]",""):gsub("%s+"," ")) end
+-- Encounters can use a shorter name, such as Kirtonos, and stored route labels
+-- are cut off after 24 characters.
+local function same(a,b)
+    a,b=norm(a),norm(b)
+    if a==b then return true end
+    local n=min(#a,#b)
+    return n>=4 and a:sub(1,n)==b:sub(1,n)
+end
+local lists={}
+local function info() ForeverQOLDB.bossInfo=type(ForeverQOLDB.bossInfo)=="table" and ForeverQOLDB.bossInfo or {};return ForeverQOLDB.bossInfo end
+-- Places from the game's own combat log, for a boss that was killed while the
+-- recorder had no position. Used once a recording passes that spot.
+local spots={[289]={["kirtonos the herald"]={x=301,y=95,z=104},kormok={x=-30,y=129,z=83.3}},
+    [329]={skul={x=3482,y=-3318,z=131},stonespine={x=4005,y=-3590,z=129}},
+    [34]={["bruegal ironknuckle"]={x=157,y=-45,z=-35}}}
+-- Bosses that stand in another cell every time. The arrow leads to the place with
+-- all of those cells in reach, and a click on the portrait finds the boss.
+local roams={[34]={["targorr the dread"]={x=130,y=0,z=-25.8},["dextren ward"]={x=152,y=106,z=-35.4}}}
+-- What a boss needs before he can be fought, shown under the arrow.
+local needs={[429]={["immolthar"]="All 5 crystals must be off",
+        ["guard slipkik"]="Door key is in Fengus's chest",["captain kromcrush"]="Guard Mol'dar has the door key"},
+    [229]={["pyroguard emberseer"]="Door opens after all 7 side rooms"}}
+local onArrival={[429]={["guard slipkik"]="Shift+right-click to skip it",["captain kromcrush"]="Shift+right-click to skip it"},
+    [229]={["pyroguard emberseer"]="Kill the Incarcerators to free him"}}
+-- Entrances of wings without a ready-made route, for the way out.
+local exits={[429]={{x=193,y=-242,z=-28}}}
+-- Places the arrow can lead to that are no boss: the way out, and Vaelan, who
+-- takes the Seal of Ascension quests in Lower Blackrock Spire.
+local function quest(fn,q) return C_QuestLog and read(C_QuestLog[fn],q)==true end
+-- done: has the key. ready: something to hand in. busy: still collecting. none: not started.
+local function seal()
+    if quest("IsQuestFlaggedCompleted",4743) then return "done" end
+    for _,q in ipairs({4743,4742}) do
+        if quest("IsOnQuest",q) then return (quest("ReadyForTurnIn",q) or quest("IsComplete",q)) and "ready" or "busy",q end
+    end
+    return "none"
+end
+local vaelan={key="vaelan",name="Vaelan",stop=true,here="Talk to the Scarshield Infiltrator",spot={x=57.1,y=-399.7,z=43.6}}
+local wayOut={key="way out",name="Way out",stop=true,here="The exit is right here"}
+-- The last two of the five crystals that shield Immol'thar are off the way to
+-- him, one on each side. The other three are passed anyway.
+local crystals={[429]={
+    {key="crystal north",name="North crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=95.5,y=706,z=-25}},
+    {key="crystal south",name="South crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=-170.5,y=704.5,z=-24.8}}}}
+function T.stops(id)
+    if id==229 and seal()~="done" then return {vaelan,wayOut} end
+    return {wayOut}
+end
+-- A dungeon without a list of its own starts from the bosses in the gold log.
+local function import(id)
+    local all=info()
+    if all[id] then return end
+    all[id]={}
+    local best,count
+    local chars=ForeverQOLDB.goldLedger and ForeverQOLDB.goldLedger.characters
+    for _,who in pairs(type(chars)=="table" and chars or {}) do
+        for _,r in ipairs(type(who.farming)=="table" and who.farming.runs or {}) do
+            if r.map==id and type(r.bosses)=="table" then
+                local list={}
+                for _,k in pairs(r.bosses) do if text(k.name) then list[#list+1]=k end end
+                if #list>(count or 0) then best,count=list,#list end
+            end
+        end
+    end
+    if not best then return end
+    table.sort(best,function(a,b) return (a.seconds or 0)<(b.seconds or 0) end)
+    for i=1,math.min(#best,24) do all[id][i]={name=best[i].name} end
+end
+function T.list(id)
+    if not id then return end
+    if not bosses[id] then
+        if not ForeverQOLDB or not ns.RouteBook.known(id) then return end
+        bosses[id]={}
+        import(id)
+    end
+    if not lists[id] then
+        local out={}
+        for _,b in ipairs(bosses[id]) do out[#out+1]={name=b[1],npc=b[2],optional=b[3],key=norm(b[1])} end
+        local at=0
+        for _,w in ipairs(wings[id] or {}) do
+            for i=at+1,at+w[2] do if out[i] then out[i].wing=w[1] end end
+            at=at+w[2]
+        end
+        -- In a dungeon with a list, a boss that only turned up in a run is summoned
+        -- or rare. It must not pull the arrow back once the others are dead.
+        local extra=#out>0 or nil
+        for _,b in ipairs(info()[id] or {}) do
+            local have
+            for _,o in ipairs(out) do if same(o.name,b.name) then have=true;break end end
+            if not have then out[#out+1]={name=b.name,npc=b.npc,optional=extra,key=norm(b.name),learned=b} end
+        end
+        for _,b in ipairs(out) do b.spot=spots[id] and spots[id][b.key];b.roam=roams[id] and roams[id][b.key];b.needs=needs[id] and needs[id][b.key];b.here=onArrival[id] and onArrival[id][b.key] end
+        lists[id]=out
+    end
+    return lists[id]
+end
+-- Only the wing you are in, once the game has told which one that is.
+local function here(b,wing)
+    return not wing or not b.wing or b.wing==wing
+end
+function T.shown(id)
+    local wing,out=ns.RouteBook.wing(),{}
+    for _,b in ipairs(T.list(id) or {}) do if here(b,wing) then out[#out+1]=b end end
+    return out
+end
+local function find(id,name)
+    for _,b in ipairs(T.list(id) or {}) do if same(b.name,name) then return b end end
+end
+-- New dungeons fill their list from the encounters themselves.
+local function learn(id,name)
+    if not T.list(id) then return end
+    local b=find(id,name)
+    if not b then
+        local all=info()
+        all[id]=all[id] or {}
+        if #all[id]>=24 then return end
+        local entry={name=name}
+        table.insert(all[id],entry)
+        b={name=name,key=norm(name),learned=entry}
+        table.insert(T.list(id),b)
+        T.dirty=true
+    end
+    if b.learned and not b.npc then
+        for _,unit in ipairs({"boss1","target"}) do
+            local who,guid=text(read(UnitName,unit)),text(read(UnitGUID,unit))
+            local npc=guid and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "")
+            if npc and who and (same(who,name) or unit=="boss1") then b.npc,b.learned.npc=npc,npc;T.dirty=true;break end
+        end
+    end
+    return b
+end
+local function skips(id)
+    ForeverQOLDB.bossRoute=type(ForeverQOLDB.bossRoute)=="table" and ForeverQOLDB.bossRoute or {}
+    ForeverQOLDB.bossRoute[id]=ForeverQOLDB.bossRoute[id] or {}
+    return ForeverQOLDB.bossRoute[id]
+end
+function T.onRoute(id,b)
+    local v=skips(id)[b.key]
+    if v~=nil then return v end
+    return not b.optional
+end
+function T.toggle(id,b)
+    skips(id)[b.key]=not T.onRoute(id,b)
+    T.dirty,T.replan=true,true
+end
+-- Kills come from the gold log, which survives a reload, and from this visit.
+local killed,killedRun={},nil
+-- Rare and optional bosses noticed alive on this run.
+local seen={}
+local function run()
+    local F=ForeverQOLFarming
+    return F and F.activeRun and F.activeRun() or nil
+end
+function T.dead(id,b)
+    -- Vaelan is done once he has taken or given the quest.
+    if b.boss then return killed[b.key]==true end
+    if b.stop then return b==vaelan and b.was~=nil and b.was~="busy" and seal()~=b.was end
+    local r=run()
+    if r and r.map==id then
+        if r.uid~=killedRun then killedRun,killed,seen=r.uid,{},{} end
+        for _,kill in pairs(r.bosses or {}) do if text(kill.name) and same(kill.name,b.name) then return true end end
+    end
+    return killed[b.key]==true
+end
+local map,mapID,mapSize,mapLive,mapAt,mapBuilt
+-- Joining all recordings takes longer than the game allows in one go, above all
+-- in combat. The work is spread over many frames; the old map serves meanwhile.
+local job
+local worker=CreateFrame("Frame")
+worker:Hide()
+local clock=debugprofilestop or function() return GetTime()*1000 end
+local until_=0
+local steps=0
+local function pause()
+    steps=steps+1
+    if steps%8==0 and (clock()>=until_ or steps>=4000) then coroutine.yield() end
+end
+local function join(id,paths)
+    local floors=ns.RoutePaths and ns.RoutePaths[id] and function(x,y) return ns.RouteGraph.floors(id,x,y) end
+    local g=ns.RouteGraph.build(paths,pause,floors)
+    g.at={}
+    for _,s in ipairs(g.stops) do
+        local b=find(id,s.label)
+        if b then
+            local old=g.at[b.key]
+            -- Prefer a measured spot, then the newest recording.
+            if not old or (old.gap and not s.gap) or (old.index<s.index and (old.gap or not s.gap)) then g.at[b.key]=s end
+            s.boss=b
+        end
+    end
+    for _,b in ipairs(T.list(id) or {}) do
+        -- Where such a boss died last time says nothing about today.
+        if b.roam then
+            local best,near
+            for _,q in ipairs(g.nodes) do
+                local d=(q.x-b.roam.x)^2+(q.y-b.roam.y)^2+4*(q.z-b.roam.z)^2
+                if d<64 and (not near or d<near) then best,near=q,d end
+            end
+            if best then g.at[b.key]={label=b.name,node=best,boss=b,index=best.run.index} end
+            pause()
+        end
+        if b.spot and not g.at[b.key] then
+            local best,near
+            for _,q in ipairs(g.nodes) do
+                local d=(q.x-b.spot.x)^2+(q.y-b.spot.y)^2+(q.z-b.spot.z)^2
+                if d<144 and (not near or d<near) then best,near=q,d end
+            end
+            if best then
+                local s={label=b.name,node=best,boss=b,index=best.run.index}
+                g.stops[#g.stops+1]=s;g.at[b.key]=s
+                table.insert(best.run.stops,best)
+                table.sort(best.run.stops,function(u,v) return u.at<v.at end)
+            end
+            pause()
+        end
+    end
+    -- The places that are no boss, as the nearest spots on the map.
+    g.ways={}
+    local function way(b,p,reach)
+        local best,near
+        for _,q in ipairs(g.nodes) do
+            local d=(q.x-p.x)^2+(q.y-p.y)^2+4*(q.z-p.z)^2
+            if d<reach*reach and (not near or d<near) then best,near=q,d end
+        end
+        if best then g.ways[b.key]=g.ways[b.key] or {};table.insert(g.ways[b.key],best) end
+        pause()
+    end
+    if id==229 then way(vaelan,vaelan.spot,12) end
+    for _,c in ipairs(crystals[id] or {}) do way(c,c.spot,12) end
+    local made=ns.RoutePaths and ns.RoutePaths[id]
+    if made then
+        while made do way(wayOut,made[1],12);made=made.more end
+        for _,p in ipairs(exits[id] or {}) do way(wayOut,p,12) end
+    else
+        -- A recording can start halfway, after a reload. Two that start at the same
+        -- spot are the entrance.
+        local starts={}
+        for _,p in ipairs(paths) do if p[1] and p[1].label=="Start" then starts[#starts+1]=p[1] end end
+        for i,p in ipairs(starts) do
+            for k=1,i-1 do
+                local o=starts[k]
+                if (p.x-o.x)^2+(p.y-o.y)^2<900 and abs(p.z-o.z)<8 then way(wayOut,p,12);break end
+            end
+        end
+    end
+    return g
+end
+worker:SetScript("OnUpdate",function()
+    if not job then worker:Hide();return end
+    steps,until_=0,clock()+(InCombatLockdown() and 2 or 4)
+    local ok,out=coroutine.resume(job.run)
+    if ok and coroutine.status(job.run)~="dead" then return end
+    local done=job
+    job=nil
+    worker:Hide()
+    mapAt=GetTime()
+    if ok then
+        map,mapID,mapSize,mapLive,mapBuilt=out,done.id,done.size,done.live,mapAt
+        T.dirty=true
+        if T.on and not T.target() then T.replan=true end
+    else
+        -- Try again later, and let the error show once.
+        mapAt=mapAt+40
+        error(out,0)
+    end
+end)
+-- The map of this dungeon, or nothing while the first one is being made.
+local function graph(id)
+    local now=GetTime()
+    local have=mapID==id and map or nil
+    if job and job.id==id or mapAt and mapAt>now or have and now-mapAt<20 then return have end
+    local paths,current=ns.RouteBook.recordings(id)
+    local size,live=0,current and #current or 0
+    for _,p in ipairs(paths) do if p~=current then size=size+#p+1 end end
+    mapAt=now
+    -- The recording in progress keeps growing, so join it in now and then only.
+    if have and mapSize==size and (live-mapLive<40 and live>=mapLive or now-mapBuilt<60) then return have end
+    job={id=id,size=size,live=live,run=coroutine.create(function() return join(id,paths) end)}
+    worker:Show()
+    return have
+end
+-- What each recording knows. A recording only grows, so look at new points only.
+local known,knownAt={},0
+local looked=setmetatable({},{__mode="k"})
+function T.located(id,b)
+    local now=GetTime()
+    if known.id~=id or now-knownAt>5 then
+        known,knownAt={id=id},now
+        local list=T.list(id) or {}
+        for _,p in ipairs(ns.RouteBook.recordings(id)) do
+            local l=looked[p]
+            if not l or l.n>#p or l.bosses~=#list or l.last~=(p[l.n] and p[l.n].label) then l={n=0,keys={},bosses=#list};looked[p]=l end
+            for i=l.n+1,#p do
+                local q=p[i]
+                if q.label and q.label~="Start" then local w=find(id,q.label);if w then l.keys[w.key]=true end end
+                for _,w in ipairs(list) do
+                    if w.spot and not l.keys[w.key] and (q.x-w.spot.x)^2+(q.y-w.spot.y)^2+(q.z-w.spot.z)^2<144 then l.keys[w.key]=true end
+                end
+            end
+            l.n,l.last=#p,p[#p] and p[#p].label
+            for k in pairs(l.keys) do known[k]=true end
+        end
+    end
+    return known[b.key]==true
+end
+-- Boss order of the default route: the fullest recording near the player, with
+-- bosses that only other recordings of the same wing know put in between.
+function T.order(id,f)
+    local g=graph(id)
+    if not g then return {} end
+    local best,score
+    for _,r in ipairs(g.runs) do
+        r.bosses={}
+        local seen={}
+        for _,q in ipairs(r.stops) do
+            for _,s in ipairs(g.stops) do
+                if s.node==q and s.boss and not seen[s.boss.key] then seen[s.boss.key]=true;r.bosses[#r.bosses+1]=s.boss end
+            end
+        end
+        r.seen=seen
+        -- A route through the other wing is no use here.
+        local n=0
+        for _,b in ipairs(r.bosses) do if here(b,ns.RouteBook.wing()) then n=n+1 end end
+        if f and n>0 then
+            local close=math.huge
+            for _,q in ipairs(g.nodes) do if q.run==r then close=min(close,(q.x-f.x)^2+(q.y-f.y)^2) end end
+            if close>60^2 then n=n-100 end
+        end
+        if n~=0 and (not score or n>score) then best,score=r,n end
+    end
+    if not best then return {} end
+    local out,have={},{}
+    for _,b in ipairs(best.bosses) do out[#out+1]=b;have[b.key]=true end
+    local changed=true
+    while changed do
+        changed=false
+        for _,r in ipairs(g.runs) do
+            local shares,missing
+            for _,b in ipairs(r.bosses) do if have[b.key] then shares=true else missing=true end end
+            if shares and missing then
+                local at=0
+                for _,b in ipairs(r.bosses) do
+                    if have[b.key] then for i,o in ipairs(out) do if o==b then at=i end end
+                    else at=at+1;table.insert(out,at,b);have[b.key]=true;changed=true end
+                end
+            end
+        end
+    end
+    return out
+end
+local function apart(c,f) return sqrt((c.spot.x-f.x)^2+(c.spot.y-f.y)^2),abs(c.spot.z-f.z) end
+-- The crystal to clear before this boss: the one you are at, or the first left.
+local function crystal(id,b,f)
+    local first
+    for _,c in ipairs(crystals[id] or {}) do
+        if c.boss==b.key and not T.dead(id,c) then
+            if apart(c,f)<40 then return c end
+            first=first or c
+        end
+    end
+    return first
+end
+-- A crystal counts as off once you were at it and walked on, alive and out of combat.
+local function visit(id,f)
+    for _,c in ipairs(crystals[id] or {}) do
+        if read(UnitIsDeadOrGhost,"player") then c.near=nil
+        else
+            local d,up=apart(c,f)
+            if d<16 and up<8 then c.near=true
+            elseif d>32 and c.near and not InCombatLockdown() then
+                c.near,killed[c.key]=nil,true
+                T.replan,T.dirty=true,true
+            end
+        end
+    end
+end
+local function nextBoss(id,f)
+    if T.manual then
+        if not T.dead(id,T.manual) then return T.manual end
+        T.manual=nil
+    end
+    -- The forged seal goes to Vaelan first, he stands on the way in. The gems are
+    -- complete after the last boss, so that visit comes at the end.
+    local state,which=seal()
+    local call=id==229 and state=="ready" and ns.RouteBook.wing()~="ubrs" and not (T.passed and T.passed.vaelan)
+    if call and which==4743 then vaelan.was=state;return vaelan end
+    for _,b in ipairs(T.order(id,f)) do
+        if here(b,ns.RouteBook.wing()) and T.onRoute(id,b) and not T.dead(id,b) and not (T.passed and T.passed[b.key]) then return f and crystal(id,b,f) or b end
+    end
+    if call then vaelan.was=state;return vaelan end
+end
+local guide,target,planned,arrived
+local last,walked,coastAt=nil,0,0
+local held -- the last real position on this route, for as long as it takes
+function T.active() return T.on==true end
+function T.target() return T.on and target or nil end
+function T.stop(why)
+    if not T.on then return end
+    T.on,T.manual,T.passed,guide,target,arrived=nil,nil,nil,nil,nil,nil
+    last,held=nil,nil
+    T.dirty=true
+    ns.RouteArrow.close()
+    ns.RouteBook.release()
+    if why and not ns.DungeonPanel.say(why) then print("FQ Routes - "..why) end
+end
+function T.start(b)
+    local id=ns.RouteBook.here()
+    if not id or not T.list(id) then print("FQ Routes - Enter a dungeon first.");return end
+    if b==vaelan then b.was=seal() end
+    if b and b.stop then
+        local g=graph(id)
+        if g and not g.ways[b.key] then print("FQ Routes - The way out is not known here yet. Record this dungeon from the entrance twice.");return end
+    elseif b and not T.located(id,b) then
+        print("FQ Routes - "..b.name.." is not on any recording yet. Kill it once while recording.");return
+    end
+    if b and T.dead(id,b) then print("FQ Routes - "..b.name.." is already dead.");return end
+    if not b then
+        local any
+        for _,w in ipairs(T.list(id)) do if T.located(id,w) then any=true end end
+        if not any then print("FQ Routes - No bosses recorded here yet. Clear the dungeon once while recording.");return end
+    end
+    if not ns.RouteBook.hold(id) then return end
+    -- Someone who sent Vaelan away does not want him after the next boss either.
+    if b and T.passed then T.passed[b.key]=nil else T.passed=nil end
+    T.on,T.manual,T.replan,T.dirty=true,b,true,true
+    guide,target,arrived=nil,b,nil
+    ns.RouteArrow.stop=function() T.stop() end
+    ns.RouteArrow.open(b and b.name or "Next boss")
+    ns.RouteArrow.say(b and b.name or "Next boss","","Finding your position")
+end
+local function plan(id,f,now)
+    local g=graph(id)
+    -- The map is still being made: ask again on the next position.
+    if not g then T.replan=true;return end
+    planned,T.replan,last=now,nil,nil
+    local b=nextBoss(id,f)
+    T.dirty=true
+    if not b then
+        -- Another wing of this dungeon may have a route, but not this one.
+        if #T.order(id,f)==0 then T.stop("No route for this wing yet. Clear it once, then the arrow knows the way.");return end
+        -- The last gem is looted after the kill, so the quest can become ready later.
+        T.finished=id
+        T.stop("Every boss on the route is done.");return
+    end
+    if b~=target then arrived=nil end
+    target=b
+    local spots={}
+    if b.stop then
+        spots=g.ways[b.key]
+        if not spots then T.stop("The way there is not known yet.");return end
+    elseif g.at[b.key] then spots[1]=g.at[b.key].node end
+    local path,length=ns.RouteGraph.path(g,f,spots)
+    if not path then guide=nil;return end
+    path[#path].label=b.name
+    guide=ns.RouteFollow.new(path)
+    guide.length=length
+end
+-- Turning or tilting the camera costs the position for a moment. Assume the
+-- player keeps walking the route, and take the camera direction from whichever
+-- single marker is still readable, so the arrow does not blink out.
+local function coast(now)
+    if not last or not guide or guide.lost or arrived then return end
+    local E=ns.DungeonGrid
+    local trk=E and E.track
+    local seen=trk and trk.on and trk.yaw and trk.angleAt and now-trk.angleAt<.6
+    if now-last.t>(seen and 7 or .9) or walked>25 then return end
+    local a,b=ns.RouteFollow.ahead(guide,walked),ns.RouteFollow.ahead(guide,walked+12)
+    local x,y=b.x-a.x,b.y-a.y
+    if x*x+y*y<9 then return end
+    return math.atan2(y,x)-(seen and trk.yaw or last.face),max(0,last.left-walked)
+end
+-- No position for longer: keep showing the last known direction and say so. The
+-- camera direction still comes from any single marker that can be read.
+local function hold(now)
+    if not held or not guide or held.guide~=guide or arrived then return end
+    local E=ns.DungeonGrid
+    local trk=E and E.track
+    local seen=trk and trk.on and trk.yaw and trk.angleAt and now-trk.angleAt<.6
+    if seen then held.face=trk.yaw end
+    -- Too long ago or too far away to still mean anything.
+    if walked>20 or now-held.t>(seen and 15 or 3) then return end
+    local far=walked
+    local a=ns.RouteFollow.ahead(guide,far)
+    for _,step in ipairs({12,20,30}) do
+        local b=ns.RouteFollow.ahead(guide,far+step)
+        local x,y=b.x-a.x,b.y-a.y
+        if x*x+y*y>=9 then return math.atan2(y,x)-held.face,max(0,held.left-far) end
+    end
+end
+-- A position too rough to record still shows the direction, so the arrow stays
+-- while the camera turns. Look further ahead, that makes the error matter less.
+local function roughly(now)
+    local E=ns.DungeonGrid
+    local r=E and E.rough
+    if not r or now-r.t>.25 or not guide or not guide.joined or guide.lost or arrived then return end
+    local s=guide.s
+    local g=ns.RouteFollow.update(guide,r,now)
+    if not g or g.lost then guide.s,guide.lost=s,nil;return end
+    local to=ns.RouteFollow.ahead(guide,28)
+    local x,y=to.x-r.x,to.y-r.y
+    if x*x+y*y<36 then return end
+    return math.atan2(y,x)-r.cameraYaw,max(0,g.left),r.cameraYaw
+end
+local hints={["Level the camera, then hold it still"]="Hold the camera still for a moment",["Hold the camera still"]="Hold the camera still"}
+-- What gets the position back soonest.
+local function advice(why)
+    if read(IsMouselooking) then return "Let go of the mouse for a moment" end
+    return hints[why or ""]
+end
+-- What to do about a boss that is not always in the same place.
+local function find_him(b)
+    if not b or not b.roam then return end
+    local who=text(read(UnitName,"target"))
+    if who and same(who,b.name) then return ForeverQOLDB.bossSkull~=false and "Targeted: look for the skull" or "Targeted" end
+    return "Click his portrait to find him"
+end
+-- Called by the route tracker with every position, or the reason there is none.
+function T.tick(f,why,now,face)
+    if not T.on then return end
+    local id=ns.RouteBook.here()
+    local A=ns.RouteArrow
+    if not id then T.stop();return end
+    if target and T.dead(id,target) then T.replan,T.dirty,target,guide,arrived=true,true,nil,nil,nil;A.clear() end
+    if not f then
+        local speed=read(GetUnitSpeed,"player")
+        walked=walked+(type(speed)=="number" and speed or 0)*min(.5,now-coastAt)
+        coastAt=now
+        local angle,left,face=roughly(now)
+        if angle then
+            last={t=now,face=face,left=left};held={guide=guide,t=now,face=face,left=left}
+            walked=0
+        else angle,left=coast(now) end
+        if angle and target then
+            A.aim(angle,"route",true)
+            A.say(target.name,("%.0f yd"):format(left),"")
+            return
+        end
+        if arrived and target then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or target.here or target.needs or "Shift+right-click to skip it");return end
+        angle,left=hold(now)
+        local blocked=ns.RouteBook.blocked()
+        if angle and target and not blocked then
+            A.aim(angle,"calib")
+            A.say(target.name,"Calibrating",("about %.0f yd  -  %s"):format(left,ns.RouteBook.steep() or advice(why) or "hold the camera still"))
+            return
+        end
+        if blocked then A.clear();A.say(target and target.name or "Next boss","",blocked)
+        else
+            A.search()
+            A.say(target and target.name or "Next boss","Calibrating",ns.RouteBook.steep() or advice(why) or why or "Finding your position")
+        end
+        return
+    end
+    T.lastFix=f
+    visit(id,f)
+    if T.replan or (not guide and (not planned or now-planned>2)) then plan(id,f,now) end
+    if not T.on then return end
+    if not guide or not target then
+        A.clear()
+        if T.replan or not target then A.say(target and target.name or "Next boss","","Working out the route")
+        else A.say(target.name,"","Walk back to a recorded part of the dungeon") end
+        return
+    end
+    local g=ns.RouteFollow.update(guide,f,now)
+    if not g then return end
+    -- Off the route: find a new way from here instead of insisting on the old one.
+    if g.lost and now-(guide.lost or now)>1.5 and now-planned>2.5 then plan(id,f,now);return end
+    local stop=guide.path[#guide.path]
+    local far=sqrt((stop.x-f.x)^2+(stop.y-f.y)^2)
+    if far<7 and math.abs(stop.z-f.z)<6 then arrived=true elseif far>12 then arrived=nil end
+    if g.done and not arrived and now-planned>2.5 then plan(id,f,now);return end
+    if arrived then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or target.here or target.needs or "Shift+right-click to skip it");return end
+    local x,y=g.x-f.x,g.y-f.y
+    local how=g.lost and "back" or g.gap and "gap" or "route"
+    if g.lost then last=nil elseif face then last={t=now,face=face,left=max(far,g.left)};walked,coastAt=0,now end
+    if face then held={guide=guide,t=now,face=face,left=max(far,g.left)};if g.lost then walked,coastAt=0,now end end
+    local angle=not face and coast(now)
+    local up=g.z-f.z
+    if face and x*x+y*y>=1 then A.aim(math.atan2(y,x)-face,how)
+    elseif angle then A.aim(angle,how,true)
+    else A.lose() end
+    A.say(target.name,("%.0f yd"):format(max(far,g.left)),g.lost and "Back to the route" or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and "Unrecorded stretch, check the map"
+        or not face and not angle and "Walk forward" or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or target.needs or "")
+end
+
+-- Boss screen -------------------------------------------------------------
+local P,cells,art,queue,tries={},{},nil,{},{}
+ns.DungeonPanel=P
+local SIZE,GAP,COLS,PAD=30,6,5,11
+-- Title bar, then the numbers, then the portraits.
+local BAND,TOP=22,62
+local WIDE=COLS*SIZE+(COLS-1)*GAP+PAD*2
+-- Clicking a portrait targets the boss, which only a secure button may do. That
+-- makes the whole screen protected: it cannot move, resize or hide in combat.
+local function locked() return InCombatLockdown and InCombatLockdown() and true or false end
+local frame,titleText,status,foot,go,wait,rule,rareText
+local extras
+local function font(parent,size,r,g,b)
+    local t=parent:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    t:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",size,"")
+    t:SetTextColor(r or .94,g or .95,b or 1)
+    t:SetWordWrap(false)
+    -- Readable without a background behind it.
+    t:SetShadowOffset(1,-1);t:SetShadowColor(0,0,0,1)
+    return t
+end
+-- Ask the game for each creature's portrait once and keep the answer.
+local function display(npc)
+    local db=ForeverQOLDB
+    if type(db.bossArt)~="table" then db.bossArt={} end
+    local v=db.bossArt[npc]
+    if v then return v end
+    if not tries[npc] then tries[npc]=0;queue[#queue+1]=npc end
+end
+local function fetch(now)
+    if not art then
+        local ok,m=pcall(CreateFrame,"PlayerModel",nil,frame)
+        if not ok or not m.SetCreature or not m.GetDisplayInfo then queue={};art=false;return end
+        m:SetSize(2,2);m:SetPoint("BOTTOMLEFT");m:SetAlpha(0)
+        art={model=m}
+    end
+    if art.npc then
+        local id=read(art.model.GetDisplayInfo,art.model)
+        if type(id)=="number" and id>0 then
+            ForeverQOLDB.bossArt[art.npc]=id;art.npc=nil;P.stale=true
+        elseif now-art.at>1.5 then
+            tries[art.npc]=tries[art.npc]+1
+            if tries[art.npc]<4 then queue[#queue+1]=art.npc end
+            art.npc=nil
+        end
+    elseif queue[1] then
+        art.npc,art.at=table.remove(queue,1),now
+        pcall(art.model.ClearModel,art.model)
+        pcall(art.model.SetCreature,art.model,art.npc)
+    end
+end
+local function edge(c,r,g,b,a)
+    for _,t in ipairs(c.edges) do t:SetColorTexture(r,g,b,a or 1) end
+end
+local function targeted(b)
+    local who=text(read(UnitName,"target"))
+    return who and same(who,b.name) or false
+end
+-- Outside combat a click also puts a skull on the boss. The old target goes first, so
+-- the skull cannot land on it when the boss is out of range. "!" leaves a skull that is
+-- already there. In combat that would drop your target, so there a click only targets.
+local function skull() return ForeverQOLDB.bossSkull~=false end
+local function macro(b)
+    -- A list learned from encounters may hold a shortened name.
+    local line=(b.learned and "/target " or "/targetexact ")..b.name
+    if b.npc==10813 then line="/targetexact Grand Crusader Dathrohan\n"..line end
+    if skull() then line="/cleartarget [nocombat]\n"..line.."\n/tm [nocombat,harm,nodead] !8" end
+    return line
+end
+-- A short answer on the screen itself, instead of a line in the chat.
+function P.say(note,r,g,b)
+    if not frame or not frame:IsShown() then return false end
+    P.note,P.noteUntil,P.noteColor=note,GetTime()+4,{r or 1,g or .82,b or 0}
+    P.stale=true
+    return true
+end
+-- True when the screen stands on the right half, so there is more room to its left.
+function P.onRight()
+    local x,scale=frame:GetCenter(),frame:GetEffectiveScale()
+    return x and x*scale>UIParent:GetWidth()*UIParent:GetEffectiveScale()/2 or false
+end
+-- Beside the screen, so the tooltip does not cover the bosses.
+local function tip(owner)
+    GameTooltip:SetOwner(owner,"ANCHOR_NONE")
+    GameTooltip:ClearAllPoints()
+    -- Past the loot table when that is open.
+    local by=ns.BossLoot and ns.BossLoot.shown() or frame
+    if P.onRight() then GameTooltip:SetPoint("TOPRIGHT",by,"TOPLEFT",-4,0)
+    else GameTooltip:SetPoint("TOPLEFT",by,"TOPRIGHT",4,0) end
+end
+-- Double-click or shift-click: the arrow leads to this boss, then on along the
+-- route. On the boss it already leads to, the arrow stops.
+local function leads(b) return T.on and (T.manual==b or T.target()==b) or false end
+local function lead(id,b)
+    if T.dead(id,b) then P.say("Already dead this run",.6,.6,.6)
+    elseif leads(b) then T.stop();P.say("Arrow off",.75,.78,.86)
+    elseif T.located(id,b) then T.start(b);if T.on then P.say("Arrow to this boss",.4,1,.5) end
+    else P.say("No route to this boss yet",1,.6,.45) end
+end
+local function skip(id,b)
+    T.toggle(id,b)
+    if T.manual==b and not T.onRoute(id,b) then T.manual=nil end
+end
+local function loot(id,b)
+    if not ns.BossLoot then return end
+    GameTooltip:Hide()
+    ns.BossLoot.toggle(b,frame,P.onRight(),{
+        way=function() lead(id,b);P.refresh() end,
+        can=function() return T.located(id,b) and not T.dead(id,b) and true or false end,
+        skip=function() skip(id,b);P.refresh() end,
+        leads=function() return leads(b) end,
+        onRoute=function() return T.onRoute(id,b) end,
+        -- A click on a portrait is handled by the portrait itself.
+        icon=function()
+            for _,c in ipairs(cells) do if c:IsShown() and c:IsMouseOver() then return true end end
+            return false
+        end})
+end
+local function cell(i)
+    if cells[i] then return cells[i] end
+    local c=CreateFrame("Button",nil,frame,"SecureActionButtonTemplate")
+    c:SetSize(SIZE,SIZE)
+    c:RegisterForClicks("AnyDown","AnyUp")
+    c:SetAttribute("type1","macro")
+    local back=c:CreateTexture(nil,"BACKGROUND");back:SetAllPoints();back:SetColorTexture(.03,.03,.035,1)
+    c.face=c:CreateTexture(nil,"ARTWORK");c.face:SetPoint("TOPLEFT",1,-1);c.face:SetPoint("BOTTOMRIGHT",-1,1)
+    c.face:SetTexCoord(.14,.86,.14,.86)
+    c.initials=font(c,12,.75,.82,.92);c.initials:SetPoint("CENTER")
+    -- Thick frame around the boss that is selected or targeted.
+    c.halo=c:CreateTexture(nil,"BACKGROUND",nil,-2)
+    c.halo:SetPoint("TOPLEFT",-2,2);c.halo:SetPoint("BOTTOMRIGHT",2,-2);c.halo:Hide()
+    c.edges={}
+    for k=1,4 do
+        local t=c:CreateTexture(nil,"OVERLAY");c.edges[k]=t
+        if k==1 then t:SetPoint("TOPLEFT");t:SetPoint("TOPRIGHT");t:SetHeight(1)
+        elseif k==2 then t:SetPoint("BOTTOMLEFT");t:SetPoint("BOTTOMRIGHT");t:SetHeight(1)
+        elseif k==3 then t:SetPoint("TOPLEFT");t:SetPoint("BOTTOMLEFT");t:SetWidth(1)
+        else t:SetPoint("TOPRIGHT");t:SetPoint("BOTTOMRIGHT");t:SetWidth(1) end
+    end
+    c.tick=c:CreateTexture(nil,"OVERLAY",nil,2);c.tick:SetSize(18,18);c.tick:SetPoint("CENTER",0,0)
+    c.tick:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+    -- This boss can drop an item from the player's dungeon target list.
+    c.wish=c:CreateTexture(nil,"OVERLAY",nil,3);c.wish:SetSize(13,13);c.wish:SetPoint("TOPRIGHT",3,3)
+    c.wish:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1");c.wish:Hide()
+    -- Place on the route, on a dark corner so it reads over any portrait.
+    c.badge=c:CreateTexture(nil,"OVERLAY",nil,2);c.badge:SetPoint("BOTTOMRIGHT",-1,1);c.badge:SetSize(14,12)
+    c.badge:SetColorTexture(0,0,0,.75)
+    c.number=font(c,10,1,.86,.35);c.number:SetPoint("CENTER",c.badge,"CENTER",0,0)
+    -- After the secure click has targeted the boss. Runs once, on release.
+    c:SetScript("PostClick",function(self,button,down)
+        if down then return end
+        local b,id=self.boss,ns.RouteBook.here()
+        if not b or not id then return end
+        local twice=self.at and self.atBoss==b and GetTime()-self.at<.4 or false
+        if button=="RightButton" then
+            if not IsShiftKeyDown() then loot(id,b);return end
+            skip(id,b)
+        elseif button~="LeftButton" then return
+        elseif IsShiftKeyDown() or twice then lead(id,b)
+        elseif T.dead(id,b) then P.say("Already dead this run",.6,.6,.6)
+        elseif targeted(b) then P.say("Found and targeted",.4,1,.5)
+        else P.say(T.located(id,b) and not leads(b) and "Not in range. Double-click: arrow" or "Not in range, or not up",1,.6,.45) end
+        -- A second click soon after this one starts the arrow.
+        if button=="LeftButton" and not IsShiftKeyDown() then self.at,self.atBoss=not twice and GetTime() or nil,b end
+        P.refresh()
+        if self:IsMouseOver() then self:GetScript("OnEnter")(self) end
+    end)
+    c:SetScript("OnEnter",function(self)
+        local b,id=self.boss,ns.RouteBook.here()
+        if not b or not id then return end
+        tip(self)
+        GameTooltip:SetText(b.name,1,.82,.25)
+        for _,item in ipairs(ns.DungeonTargets and ns.DungeonTargets(b.npc,b.name) or {}) do GameTooltip:AddLine("Your target: "..item,1,.82,.25) end
+        if T.target()==b then GameTooltip:AddLine("The arrow leads here",1,.80,.15) end
+        if T.dead(id,b) then GameTooltip:AddLine("Killed this run",.4,1,.5)
+        elseif not T.located(id,b) then
+            if seen[b.key] then GameTooltip:AddLine("Seen alive this run",.4,1,.5) end
+            GameTooltip:AddLine("No route yet. Kill it once while recording to get one.",1,.6,.45,true)
+        end
+        GameTooltip:AddDoubleLine("Click","Target it",1,.82,.25,1,1,1)
+        if T.located(id,b) and not T.dead(id,b) then GameTooltip:AddDoubleLine("Double-click",leads(b) and "Stop the arrow" or "Arrow to this boss",1,.82,.25,1,1,1) end
+        GameTooltip:AddDoubleLine("Right-click","Loot table",1,.82,.25,1,1,1)
+        GameTooltip:AddDoubleLine("Shift+right-click",T.onRoute(id,b) and "Skip on the route" or "Put on the route",1,.82,.25,1,1,1)
+        if skull() and not T.dead(id,b) then GameTooltip:AddLine("A click also gives it a skull, if it is in range and you are not in combat.",.7,.76,.85,true) end
+        if not T.onRoute(id,b) then GameTooltip:AddLine(b.optional and "Optional boss, not on the route." or "Skipped on the route.",.7,.76,.85,true) end
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    cells[i]=c
+    return c
+end
+local function initials(name)
+    local out=""
+    for w in name:gmatch("%a[%a']*") do if w~="the" and w~="The" and w~="of" and #out<2 then out=out..w:sub(1,1) end end
+    return out
+end
+local function button(parent,label,wide)
+    local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
+    if ForeverQOLStyleButton then ForeverQOLStyleButton(b) end
+    b:SetSize(wide,22);b:SetText(label)
+    -- The shared style leaves a margin that is too wide for a single letter.
+    local caption=wide<30 and b:GetFontString()
+    if caption then caption:ClearAllPoints();caption:SetPoint("CENTER");caption:SetWidth(wide) end
+    return b
+end
+-- How much of the game shows through behind the text, 0 to 1.
+local function opacity()
+    local v=ForeverQOLDB.bossPanelOpacity
+    return type(v)=="number" and max(0,min(1,v)) or .5
+end
+local function look()
+    local v=opacity()
+    frame:SetBackdropColor(.03,.03,.035,v)
+    frame:SetBackdropBorderColor(.62,.58,.50,v==0 and 0 or .3+.7*v)
+    if ns.BossLoot then ns.BossLoot.look() end
+end
+local function options(owner)
+    ForeverQOLMenu(owner,function(_,root)
+        local function choice(label,on,fn)
+            if root.CreateRadio then root:CreateRadio(label,on,fn) else root:CreateButton((on() and "> " or "")..label,fn) end
+        end
+        if run() then
+            root:CreateTitle("Run")
+            root:CreateButton("Start a new run",function() ForeverQOLFarming.newRun();P.refresh() end)
+        end
+        root:CreateTitle("Arrow")
+        root:CreateButton(T.on and "Stop the arrow" or "Follow the route",function() if T.on then T.stop() else T.start() end;P.refresh() end)
+        root:CreateTitle("Click on a boss")
+        root:CreateCheckbox("Mark it with a skull",skull,function() ForeverQOLDB.bossSkull=not skull();P.refresh() end)
+        root:CreateTitle("Background")
+        for _,v in ipairs({0,.25,.5,.75,1}) do
+            choice(v==0 and "None" or v==1 and "Solid" or (v*100).."%",function() return opacity()==v end,function() P.opacity(v) end)
+        end
+        root:CreateTitle("Size")
+        for _,v in ipairs({.7,.8,.9,1,1.15,1.3}) do
+            choice(floor(v*100+.5).."%",function() return math.abs(P.size()-v)<.01 end,function() P.resize(v) end)
+        end
+    end)
+end
+local function build()
+    frame=CreateFrame("Frame","ForeverQOLDungeonPanel",UIParent,"BackdropTemplate")
+    frame:SetSize(WIDE,200);frame:SetFrameStrata("MEDIUM")
+    frame:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
+        tile=true,tileSize=16,edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
+    look()
+    frame:SetMovable(true);frame:SetClampedToScreen(true);frame:EnableMouse(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart",function(self) if not locked() then P.moving=true;self:StartMoving() end end)
+    frame:SetScript("OnDragStop",function(self)
+        if not P.moving then return end
+        P.moving=nil
+        self:StopMovingOrSizing()
+        local x,y=self:GetLeft(),self:GetTop()
+        if x and y then ForeverQOLDB.bossPanelAt={x=x,y=y} end
+        P.place()
+    end)
+    titleText=font(frame,12,1,.82,0);titleText:SetPoint("TOPLEFT",PAD,-8);titleText:SetWidth(WIDE-PAD-44);titleText:SetJustifyH("LEFT")
+    local x=CreateFrame("Button",nil,frame,"UIPanelCloseButton");x:SetSize(18,18);x:SetPoint("TOPRIGHT",-4,-4)
+    local cog=CreateFrame("Button",nil,frame);cog:SetSize(13,13);cog:SetPoint("RIGHT",x,"LEFT",-4,0)
+    cog:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
+    cog:SetHighlightTexture("Interface\\Buttons\\UI-OptionsButton","ADD")
+    cog:SetScript("OnClick",options)
+    cog:SetScript("OnEnter",function(self) tip(self);GameTooltip:SetText("New run, arrow, skull mark, background and size",1,.82,0);GameTooltip:Show() end)
+    cog:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    x:SetScript("OnClick",function() P.closed=ns.RouteBook.here() or true;P.hide();print("FQ Routes - /fqroute bosses shows this screen again."..(T.on and " /fqroute arrow off stops the arrow." or "")) end)
+    status=CreateFrame("Button",nil,frame);status:SetSize(WIDE-PAD*2,14)
+    status.text=font(status,10,.75,.75,.75);status.text:SetPoint("LEFT");status.text:SetWidth(WIDE-PAD*2);status.text:SetJustifyH("LEFT")
+    status:SetScript("OnClick",function() ns.RouteBook.controls() end)
+    status:SetScript("OnEnter",function(self)
+        tip(self);GameTooltip:SetText("Route recording",1,.82,.25)
+        GameTooltip:AddLine(ns.RouteBook.blocked() and "Something else is tracked on the map, and the recorder needs that marker. Click to clear it." or "Click for the recording controls.",1,1,1,true);GameTooltip:Show()
+    end)
+    status:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    -- Only there once every boss on the route is dead.
+    go=CreateFrame("Button",nil,frame,"UIPanelButtonTemplate");go:SetSize(WIDE-PAD*2,20);go:SetText("Start a new run");go:Hide()
+    go:SetScript("OnClick",function()
+        -- Asks once more, so a stray click does not cut the run in two.
+        if P.sure and GetTime()<P.sure then P.sure,P.note=nil,nil;ForeverQOLFarming.newRun()
+        else P.sure=GetTime()+5;P.say("Click again to start a new run",1,.82,.25) end
+        P.refresh()
+    end)
+    extras={}
+    for i,b in ipairs({wayOut,vaelan}) do
+        local e=button(frame,b.name,WIDE-PAD*2)
+        e:SetHeight(20);e.stop=b;extras[i]=e
+        e:SetScript("OnClick",function()
+            -- Vaelan came up by himself: a click sends him away and the bosses go on.
+            if T.target()==b and T.manual~=b then T.passed=T.passed or {};T.passed[b.key]=true;T.replan=true
+            elseif T.target()==b or T.manual==b then T.stop() else T.start(b) end
+            P.refresh()
+        end)
+        e:SetScript("OnEnter",function(self)
+            tip(self);GameTooltip:SetText(b.name,1,.82,.25)
+            if b==wayOut then GameTooltip:AddLine("Shows the arrow to the exit of the dungeon.",1,1,1,true)
+            else
+                local state,q=seal()
+                GameTooltip:AddLine(state=="ready" and "Seal of Ascension is ready to hand in. Shows the arrow to Vaelan."
+                    or state=="none" and "Starts Seal of Ascension, the quest for the Upper Blackrock Spire key."
+                    or q==4743 and "Not ready yet: forge the seal at Emberstrife, in the Wyrmbog in Dustwallow Marsh."
+                    or "Not ready yet: he wants the three gemstones and the Unadorned Seal of Ascension.",1,1,1,true)
+                GameTooltip:AddLine("He is disguised as an orc, the Scarshield Infiltrator.",.7,.76,.85,true)
+            end
+            GameTooltip:Show()
+        end)
+        e:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    end
+    foot={}
+    for i,name in ipairs({"Time","Bosses","Gold"}) do
+        local h=font(frame,10,1,.82,0);h:SetText(name)
+        local v=font(frame,12,1,1,1)
+        local wide,at=(WIDE-PAD*2)/3,PAD+(i-1)*(WIDE-PAD*2)/3
+        h:SetWidth(wide);v:SetWidth(wide);h:SetJustifyH("LEFT");v:SetJustifyH("LEFT")
+        h:SetPoint("TOPLEFT",at,-BAND-4);v:SetPoint("TOPLEFT",at,-BAND-16)
+        foot[i]={h,v}
+    end
+    local purse=CreateFrame("Frame",nil,frame);purse:SetSize((WIDE-PAD*2)/3,28)
+    purse:SetPoint("TOPLEFT",PAD+(WIDE-PAD*2)*2/3,-BAND-3);purse:EnableMouse(true)
+    purse:SetScript("OnEnter",function(self)
+        local F,r=ForeverQOLFarming,run()
+        if not r or not F or not F.worth then return end
+        local total,raw,loot,missing,made=F.worth(r)
+        if not total then return end
+        tip(self);GameTooltip:SetText("Gold this run",1,.82,0)
+        GameTooltip:AddDoubleLine("Coins looted",F.cash(raw),1,1,1,1,1,1)
+        GameTooltip:AddDoubleLine("Loot at vendor value",F.cash(loot),1,1,1,1,1,1)
+        if (made or 0)>0 then GameTooltip:AddDoubleLine("Disenchanted, at auction price",F.cash(made),1,1,1,1,1,1) end
+        if r.repairs>0 then GameTooltip:AddDoubleLine("Repairs","-"..F.cash(r.repairs),1,1,1,1,.6,.45) end
+        GameTooltip:AddDoubleLine("Total",F.cash(total),1,.82,0,1,.82,0)
+        if missing>0 then GameTooltip:AddLine(missing.." items without a price yet",.7,.7,.7) end
+        GameTooltip:Show()
+    end)
+    purse:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    purse:RegisterForDrag("LeftButton")
+    purse:SetScript("OnDragStart",function() frame:GetScript("OnDragStart")(frame) end)
+    purse:SetScript("OnDragStop",function() frame:GetScript("OnDragStop")(frame) end)
+    rule=frame:CreateTexture(nil,"ARTWORK");rule:SetHeight(1);rule:SetColorTexture(.62,.52,.30,.45)
+    rule:SetPoint("TOPLEFT",PAD,-TOP+5);rule:SetPoint("TOPRIGHT",-PAD,-TOP+5)
+    rareText=font(frame,10,1,.82,0);rareText:SetText("Rare and optional");rareText:SetJustifyH("LEFT")
+    local tick=0
+    frame:SetScript("OnUpdate",function(_,dt)
+        tick=tick+dt
+        if art~=false and (queue[1] or art and art.npc) then
+            wait=(wait or 0)+dt
+            if wait>.1 then wait=0;fetch(GetTime()) end
+        end
+        if tick<.5 and not T.dirty and not P.stale then return end
+        tick=0;P.refresh()
+    end)
+    frame:HookScript("OnHide",function() if ns.BossLoot then ns.BossLoot.hide() end end)
+    P.place()
+    frame:Hide()
+end
+function P.place()
+    if locked() then P.due=true;return end
+    local at=ForeverQOLDB.bossPanelAt
+    local size=ForeverQOLDB.bossPanelScale
+    frame:SetScale(type(size)=="number" and max(.6,min(1.6,size)) or 1)
+    frame:ClearAllPoints()
+    if type(at)=="table" and type(at.x)=="number" and type(at.y)=="number" then frame:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",at.x,at.y)
+    else frame:SetPoint("RIGHT",UIParent,"RIGHT",-60,120) end
+end
+function P.hide()
+    if not frame then return end
+    if locked() then P.due,P.hideDue=true,true;print("FQ Routes - The boss screen closes after combat.");return end
+    P.hideDue=nil
+    frame:Hide()
+end
+function P.size() return type(ForeverQOLDB.bossPanelScale)=="number" and max(.6,min(1.6,ForeverQOLDB.bossPanelScale)) or 1 end
+P.shade=opacity
+function P.opacity(v)
+    ForeverQOLDB.bossPanelOpacity=max(0,min(1,v))
+    if frame then look() end
+end
+function P.resize(v)
+    local old=type(ForeverQOLDB.bossPanelScale)=="number" and ForeverQOLDB.bossPanelScale or 1
+    v=max(.6,min(1.6,v))
+    ForeverQOLDB.bossPanelScale=v
+    local at=ForeverQOLDB.bossPanelAt
+    if type(at)=="table" and at.x and at.y then at.x,at.y=at.x*old/v,at.y*old/v end
+    if frame then P.place() end
+    if ns.BossLoot then ns.BossLoot.look() end
+end
+local function clock(s)
+    s=floor(s or 0)
+    if s>=3600 then return ("%d:%02d:%02d"):format(s/3600,s/60%60,s%60) end
+    return ("%d:%02d"):format(s/60,s%60)
+end
+function P.refresh()
+    if not frame or not frame:IsShown() then return end
+    local id=ns.RouteBook.here()
+    local list=id and T.list(id)
+    if not list then if not locked() then frame:Hide() end;return end
+    local calm=not locked()
+    if not calm then P.due=true end
+    -- The boxes cannot change during a fight, so neither may the list behind them.
+    if calm or not P.list or P.listID~=id then
+        -- Rare and optional bosses go below the others, in a group of their own.
+        local all,rest={},{}
+        for _,b in ipairs(T.shown(id)) do if b.optional then rest[#rest+1]=b else all[#all+1]=b end end
+        P.main=#all
+        for _,b in ipairs(rest) do all[#all+1]=b end
+        P.list,P.listID=all,id
+    end
+    list=P.list
+    T.located(id,{key=""})
+    T.dirty,P.stale=nil,nil
+    titleText:SetText(ns.RouteBook.name(id))
+    -- Number the default route once some of it is known.
+    local place={}
+    local n=0
+    if P.orderMap~=map or P.orderID~=id then
+        P.orderID,P.order=id,T.order(id,T.lastFix)
+        P.orderMap=map
+    end
+    local left=false
+    for _,b in ipairs(P.order or {}) do
+        if here(b,ns.RouteBook.wing()) and T.onRoute(id,b) then n=n+1;place[b]=n;left=left or not T.dead(id,b) end
+    end
+    -- Everything the arrow can lead to is dead: offer a new run instead.
+    P.done=n>0 and not left and run()~=nil
+    local down,total=0,0
+    local step=SIZE+GAP
+    local rows=math.ceil(P.main/COLS)
+    local rareY=-TOP-rows*step-(rows>0 and 1 or 0)
+    for i,b in ipairs(list) do
+        local c=calm and cell(i) or cells[i]
+        if not c then break end
+        if calm then
+            -- Only while nothing is locked: these buttons are protected.
+            local k,y=i-1,-TOP
+            if i>P.main then k,y=i-1-P.main,rareY-14 end
+            local px,py=PAD+(k%COLS)*step,y-floor(k/COLS)*step
+            if c.px~=px or c.py~=py then c.px,c.py=px,py;c:ClearAllPoints();c:SetPoint("TOPLEFT",px,py) end
+        end
+        if calm and (c.boss~=b or c.skull~=skull()) then c.boss,c.skull=b,skull();c:SetAttribute("macrotext1",macro(b)) end
+        local dead,route,there=T.dead(id,b),T.onRoute(id,b),T.located(id,b)
+        if route then total=total+1;if dead then down=down+1 end end
+        local look=b.npc and display(b.npc)
+        local drawn=look and type(SetPortraitTextureFromCreatureDisplayID)=="function" and pcall(SetPortraitTextureFromCreatureDisplayID,c.face,look)
+        c.face:SetShown(drawn and true or false);c.initials:SetShown(not drawn);c.initials:SetText(initials(b.name))
+        if c.face.SetDesaturated then c.face:SetDesaturated(dead or not there) end
+        c.face:SetAlpha(dead and .4 or not there and .5 or route and 1 or .7)
+        c.tick:SetShown(dead)
+        c.wish:SetShown(not dead and ns.DungeonTargets and ns.DungeonTargets(b.npc,b.name)~=nil or false)
+        local spot=not dead and place[b]
+        c.number:SetText(spot and tostring(spot) or "");c.badge:SetShown(spot and true or false)
+        local lead,mine=T.target()==b,targeted(b)
+        local up=b.optional and seen[b.key] and not dead
+        if up then
+            if c.face.SetDesaturated then c.face:SetDesaturated(false) end
+            c.face:SetAlpha(1)
+        end
+        c.halo:SetShown(lead or mine)
+        if lead then c.halo:SetColorTexture(1,.80,.15,1) elseif mine then c.halo:SetColorTexture(1,.25,.20,1) end
+        if (lead or mine) and not dead then
+            if c.face.SetDesaturated then c.face:SetDesaturated(false) end
+            c.face:SetAlpha(1)
+        end
+        if lead then edge(c,1,.80,.15)
+        elseif mine then edge(c,1,.25,.20)
+        elseif dead then edge(c,.20,.42,.22)
+        elseif up then edge(c,.35,1,.40)
+        elseif route and there then edge(c,.60,.51,.34)
+        elseif there then edge(c,.40,.38,.35)
+        else edge(c,.27,.27,.28) end
+        if calm then c:Show() end
+    end
+    if calm then for i=#list+1,#cells do cells[i]:Hide() end end
+    local extra=#list-P.main
+    local y=extra>0 and rareY-14-math.ceil(extra/COLS)*step or rareY
+    if calm then
+        rareText:SetShown(extra>0);rareText:ClearAllPoints();rareText:SetPoint("TOPLEFT",PAD,rareY)
+        go:SetShown(P.done==true and not T.on)
+        go:ClearAllPoints();go:SetPoint("TOPLEFT",PAD,y)
+    end
+    if P.done and not T.on then y=y-24 end
+    local stops=T.stops(id)
+    for i,e in ipairs(extras) do
+        local b=e.stop
+        local on=b==wayOut or stops[1]==b
+        local mark=""
+        if b==vaelan then
+            local state=seal()
+            mark="|TInterface\\GossipFrame\\"..(state=="ready" and "ActiveQuestIcon" or state=="none" and "AvailableQuestIcon" or "IncompleteQuestIcon")..":14:14|t "
+        end
+        e:SetText((T.target()==b and "|cffffd84a> |r" or "")..mark..b.name)
+        if calm then
+            local half=stops[2] and (WIDE-PAD*2-4)/2 or WIDE-PAD*2
+            e:SetShown(on);e:SetWidth(half)
+            e:ClearAllPoints();e:SetPoint("TOPLEFT",PAD+(i-1)*(half+4),y)
+        end
+    end
+    y=y-24
+    if calm then status:ClearAllPoints();status:SetPoint("TOPLEFT",PAD,y) end
+    local note,bad=ns.RouteBook.status()
+    if P.note and GetTime()<P.noteUntil then
+        status.text:SetText(P.note);status.text:SetTextColor(P.noteColor[1],P.noteColor[2],P.noteColor[3])
+    else
+        P.note=nil
+        status.text:SetText(note);status.text:SetTextColor(bad and 1 or .72,bad and .55 or .78,bad and .42 or .86)
+    end
+    local r=run()
+    if r and r.map~=id then r=nil end
+    foot[1][2]:SetText(r and clock(r.seconds) or "--")
+    foot[2][2]:SetText(("%d / %d"):format(down,total))
+    -- Coins plus loot at vendor value, the same total as the gold page.
+    local F=ForeverQOLFarming
+    local coins=r and (F and F.worth and F.worth(r) or r.raw)
+    foot[3][2]:SetText(type(coins)=="number" and ("%d|cffffd84ag|r %02d|cffc8d0dcs|r"):format(floor(coins/10000),floor(coins/100)%100) or "--")
+    if calm then frame:SetHeight(-y+21) end
+end
+function P.show(force)
+    local id=ns.RouteBook.here()
+    if locked() then P.due=true;if id and T.list(id) and (force or ForeverQOLDB.dungeonPanel~=false and P.closed~=id) then P.showDue,P.hideDue=true,nil end;return end
+    if not id or not T.list(id) or not ForeverQOLDB then if frame then frame:Hide() end return end
+    if not force and (ForeverQOLDB.dungeonPanel==false or P.closed==id) then return end
+    if force then P.closed=nil end
+    if not frame then build() end
+    frame:Show()
+    ns.RouteBook.quiet()
+    P.refresh()
+end
+function P.isShown() return frame~=nil and frame:IsShown() end
+function ForeverQOLToggleDungeonPanel()
+    ForeverQOLDB.dungeonPanel=ForeverQOLDB.dungeonPanel==false
+    if ForeverQOLDB.dungeonPanel then P.show(true) else P.hide() end
+end
+-- Optional combat log for every dungeon visit, so nobody has to remember
+-- /combatlog. Only a log started here is stopped again.
+local L={}
+ns.DungeonLog=L
+local function logging() return read(LoggingCombat)==true end
+local function start(try)
+    if not ForeverQOLDB.dungeonLog or not ns.RouteBook.here() or not T.list(ns.RouteBook.here()) then return end
+    if logging() then
+        if try then print("FQ Routes - Combat log on for this dungeon.") end
+        return
+    end
+    -- Positions are only written with the advanced option.
+    if C_CVar and C_CVar.GetCVar and read(C_CVar.GetCVar,"advancedCombatLogging")=="0" then pcall(C_CVar.SetCVar,"advancedCombatLogging","1") end
+    pcall(LoggingCombat,true)
+    ForeverQOLDB.dungeonLogOurs=true
+    try=(try or 0)+1
+    -- The game may ignore the request while it is still loading.
+    if try<=5 then C_Timer.After(try==1 and .5 or 3,function() start(try) end)
+    else print("|cffff7755FQ Routes - The combat log did not start. Type /combatlog.|r") end
+end
+function L.update()
+    if type(LoggingCombat)~="function" then return end
+    if ForeverQOLDB.dungeonLog and ns.RouteBook.here() and T.list(ns.RouteBook.here()) then start();return end
+    if not ForeverQOLDB.dungeonLogOurs then return end
+    -- Keep going through a short trip outside, such as a run back after dying.
+    local function stop()
+        if not ForeverQOLDB.dungeonLogOurs then return end
+        if ForeverQOLDB.dungeonLog and T.list(ns.RouteBook.here()) then return end
+        ForeverQOLDB.dungeonLogOurs=nil
+        if logging() then pcall(LoggingCombat,false);print("FQ Routes - Combat log off.") end
+    end
+    if ForeverQOLDB.dungeonLog then C_Timer.After(300,stop) else stop() end
+end
+function L.set(on)
+    ForeverQOLDB.dungeonLog=on and true or nil
+    L.update()
+end
+local events=CreateFrame("Frame")
+for _,e in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","ENCOUNTER_START","ENCOUNTER_END","BOSS_KILL",
+    "PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","PLAYER_TARGET_CHANGED","QUEST_LOG_UPDATE"}) do events:RegisterEvent(e) end
+local leftID,leftAt
+-- The gold log noticed a freshly reset dungeon: every boss is alive again.
+if ForeverQOLFarming then
+    ForeverQOLFarming.onNewCopy=function()
+        killed,killedRun,seen={},nil,{}
+        T.passed=nil
+        T.dirty,T.replan,P.stale=true,T.on,true
+        print("FQ Routes - New run started.")
+    end
+end
+-- A rare or optional boss is up: say so once per run.
+local function spot(unit)
+    local id=frame and frame:IsShown() and ns.RouteBook.here()
+    if not id then return end
+    local who,guid=text(read(UnitName,unit)),text(read(UnitGUID,unit))
+    local npc=guid and tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "")
+    if not who and not npc then return end
+    for _,b in ipairs(T.list(id) or {}) do
+        if b.optional and not seen[b.key] and (npc and npc==b.npc or who and norm(who)==norm(b.name)) then
+            if read(UnitIsDead,unit)~=false or T.dead(id,b) then return end
+            seen[b.key]=true
+            P.say(b.name.." is up!",.4,1,.5)
+            print("FQ Routes - "..b.name.." is up!")
+            if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound,SOUNDKIT.RAID_WARNING) end
+            return
+        end
+    end
+end
+for _,e in ipairs({"NAME_PLATE_UNIT_ADDED","UPDATE_MOUSEOVER_UNIT"}) do events:RegisterEvent(e) end
+events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
+    if not ForeverQOLDB then return end
+    if event=="NAME_PLATE_UNIT_ADDED" then
+        if text(encounter) then spot(encounter) end
+        return
+    elseif event=="UPDATE_MOUSEOVER_UNIT" then spot("mouseover");return end
+    if event=="QUEST_LOG_UPDATE" then
+        if ns.RouteBook.here()~=229 then return end
+        local state=seal()
+        if state==T.sealWas then return end
+        T.sealWas,P.stale=state,true
+        if T.on then T.replan=true
+        elseif state=="ready" and T.finished==229 then
+            T.finished=nil
+            T.start(vaelan)
+            P.say("Seal quest ready: on to Vaelan",.4,1,.5)
+        end
+        return
+    end
+    if event=="PLAYER_TARGET_CHANGED" then P.stale=true;spot("target");return end
+    if event=="PLAYER_REGEN_DISABLED" then
+        -- Last moment before the screen locks: let go of it if it is being dragged.
+        if P.moving then P.moving=nil;frame:StopMovingOrSizing() end
+        return
+    elseif event=="PLAYER_REGEN_ENABLED" then
+        if not P.due then return end
+        local hide,show=P.hideDue,P.showDue
+        P.due,P.hideDue,P.showDue=nil,nil,nil
+        if hide then P.hide() elseif show then P.show(true) elseif frame and frame:IsShown() then P.place();P.refresh() end
+        return
+    end
+    if event=="PLAYER_LEAVING_WORLD" then
+        leftID,leftAt=ns.RouteBook.here(),GetTime()
+        T.stop()
+        return
+    end
+    local id=ns.RouteBook.here()
+    if event=="PLAYER_ENTERING_WORLD" then
+        T.finished=nil
+        if id~=leftID or not leftAt or GetTime()-leftAt>1800 then killed,seen={},{} end
+        if P.closed~=id then P.closed=nil end
+        if id and T.list(id) then P.show() elseif frame then P.hide() end
+        L.update()
+        return
+    end
+    name=text(name)
+    if not id or not name then return end
+    local b=learn(id,name)
+    if event=="ENCOUNTER_START" then return end
+    if event=="ENCOUNTER_END" and not (public(success) and success==1) then return end
+    if b then killed[b.key]=true;T.dirty,T.replan=true,T.on end
+end)

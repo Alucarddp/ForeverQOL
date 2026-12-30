@@ -1,0 +1,100 @@
+## Interface: 16001
+## Title: Forever QOL
+## IconTexture: Interface\AddOns\ForeverQOL\Textures\FQLogo.blp
+## Notes: WoW Forever travel timers, bags, buffing, professions, tooltips and quality-of-life settings.
+## Author: Alucarddp
+## Version: 0.1.408
+## X-BugReport-URL: https://github.com/Alucarddp/ForeverQOL/issues/new/choose
+## OptionalDeps: Blizzard_AuraContainer
+## SavedVariables: ForeverQOLDB, ForeverQOLBagsDB, ForeverQOLFileExports, ForeverQOLStockadeCapture, ForeverQOLPerformanceRun
+SavedSettings.lua
+Theme.lua
+Diagnostics.lua
+FlightEstimates.lua
+TravelLayout.lua
+ForeverQOL.lua
+TrainerCompare.lua
+WeaponPicker.lua
+CraftingTimer.lua
+MultiEnchant.lua
+ItemCounts.lua
+LuaErrors.lua
+BugReport.lua
+MapOverlays.lua
+ZoneLinks.lua
+AutoSellJunk.lua
+GearTrees.lua
+GearProfiles.lua
+GearAdvice.lua
+EnchantLayout.lua
+EquipmentCodec.lua
+EquipmentDB.lua
+UpgradeUI.lua
+UpgradeFinder.lua
+DungeonUpgrades.lua
+QuestVendorValue.lua
+BoatDocks.lua
+
+ShippingRoutes.lua
+CooldownNumbers.lua
+PlayerMarker.lua
+FlightDialogue.lua
+BuffAssignments.lua
+BlessingPeers.lua
+PartyBlessings.lua
+PartyBlessingHover.lua
+PartyLevelGrats.lua
+DungeonReset.lua
+MouseoverBlessings.lua
+MovableBags.lua
+LinkedReagentBag.lua
+MovableDamageMeter.lua
+SocialDiaryLFG.lua
+CompactLFG.lua
+Navigation.lua
+
+Libs\ReagentMerge\Core.lua
+Libs\ReagentMerge\Reagents.lua
+CombinedBags.lua
+BagUpgrades.lua
+BackpackButton.lua
+
+PurifyIndicator.lua
+ClickPurify.lua
+
+WisdomReminder.lua
+AuraWarning.lua
+TankOath.lua
+SleepingBag.lua
+MerchantReagents.lua
+ReagentPrices.lua
+RenewEstimate.lua
+MouseoverCasting.lua
+Farming.lua
+Performance.lua
+StatusBar.lua
+HealingPerformance.lua
+CharacterExport.lua
+FarmingDashboard.lua
+LootRolls.lua
+Settings.lua
+AddonConflicts.lua
+MinimapButton.lua
+DungeonGuides.lua
+DungeonPosition.lua
+DungeonSurvey.lua
+DungeonWalk.lua
+DungeonArrow.lua
+DungeonGraph.lua
+DungeonPaths.lua
+DungeonBosses.lua
+DungeonRoutes.lua
+DungeonScreen.lua
+DungeonTrack.lua
+DungeonFollow.lua
+DungeonCalibration.lua
+DungeonGridEngine.lua
+DungeonSurveyMap.lua
+DungeonGrid.lua
+OneForAllPage.lua
+Setup.lua

@@ -1,0 +1,267 @@
+local _,ns=...
+local records, seen, total, index = {}, {}, 0, 1
+local function details(record)
+    if not record.blocked then return record.stack end
+    local lines={"First seen: "..record.time.." | Last seen: "..record.lastTime,
+        "First observation: "..record.firstContext, "Latest observation: "..record.context,
+        "First stack:",record.stack}
+    if record.latestStack~=record.stack then
+        lines[#lines+1]="Latest stack:"
+        lines[#lines+1]=record.latestStack
+    end
+    return table.concat(lines,"\n")
+end
+-- Public report snapshot excludes locals and caps output for issue submissions.
+function ForeverQOLBugErrorSummary()
+    local lines={string.format("Session occurrences: %d; distinct errors: %d",total,#records)}
+    for i=math.max(1,#records-4),#records do
+        local r=records[i]
+        lines[#lines+1]=string.format("Error %d (x%d):\n%s\nStack:\n%s",i,r.count,
+            string.sub(r.message,1,1200),string.sub(details(r),1,1200))
+    end
+    if #records==0 then lines[#lines+1]="No Lua errors captured this session." end
+    return table.concat(lines,"\n\n")
+end
+local badge = CreateFrame("Button", "ForeverQOLLuaErrorButton", UIParent, "UIPanelButtonTemplate")
+ForeverQOLStyleButton(badge)
+badge:SetSize(130, 24)
+badge:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+badge:Hide()
+badge:SetMovable(true)
+badge:SetClampedToScreen(true)
+badge:RegisterForDrag("LeftButton")
+badge:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self:StartMoving() end end)
+badge:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    if ForeverQOLDB then
+        local point, _, relativePoint, x, y = self:GetPoint()
+        ForeverQOLDB.errorButtonPosition = {point = point, relativePoint = relativePoint, x = x, y = y}
+    end
+end)
+local positionLoader = CreateFrame("Frame")
+positionLoader:RegisterEvent("ADDON_LOADED")
+positionLoader:SetScript("OnEvent", function(_, _, addon)
+    if addon ~= "ForeverQOL" then return end
+    local position = ForeverQOLDB and ForeverQOLDB.errorButtonPosition
+    if position then
+        badge:ClearAllPoints()
+        badge:SetPoint(position.point, UIParent, position.relativePoint, position.x, position.y)
+    end
+end)
+local viewer = CreateFrame("Frame", "ForeverQOLLuaErrorViewer", UIParent, "BasicFrameTemplateWithInset,BackdropTemplate")
+viewer:SetSize(720, 440)
+ForeverQOLStyleDialog(viewer,720,440)
+viewer:SetPoint("CENTER")
+viewer:SetFrameStrata("FULLSCREEN_DIALOG")
+viewer:SetFrameLevel(100)
+viewer:SetMovable(true)
+viewer:SetClampedToScreen(true)
+viewer:EnableMouse(true)
+viewer:RegisterForDrag("LeftButton")
+viewer:SetScript("OnDragStart", viewer.StartMoving)
+viewer:SetScript("OnDragStop", viewer.StopMovingOrSizing)
+viewer.TitleText:SetText("Forever QOL - Lua errors")
+viewer:Hide()
+local function showViewer()
+    if ForeverQOLOptions then ForeverQOLOptions:Hide() end
+    viewer:Raise(); viewer:Show()
+end
+-- Keep this viewer out of Blizzard's shared Escape-menu frame list.
+-- Use its close button (or Escape while editing the error text) instead.
+local scroll = CreateFrame("ScrollFrame", nil, viewer, "UIPanelScrollFrameTemplate")
+scroll:SetPoint("TOPLEFT", 14, -36)
+scroll:SetPoint("BOTTOMRIGHT", -34, 50)
+local body = CreateFrame("EditBox", nil, scroll)
+body:SetMultiLine(true)
+body:SetAutoFocus(false)
+body:SetFontObject(ChatFontNormal)
+body:SetWidth(660)
+body:SetHeight(350)
+body:SetScript("OnTextChanged",function(self)
+    self:SetHeight(math.max(350,self:GetNumLines()*16+20)); scroll:UpdateScrollChildRect()
+end)
+viewer:SetScript("OnHide",function() body:ClearFocus() end)
+body:SetScript("OnEscapePressed", function() viewer:Hide() end)
+scroll:SetScrollChild(body)
+local previousButton, nextButton
+local function render()
+    local record = records[index]
+    local title = "Lua errors"
+    if record then
+        local pathPattern = "[Aa][Dd][Dd][Oo][Nn][Ss][/\\]([^/\\\r\n]+)[/\\]"
+        local addon = record.message:match(pathPattern) or record.stack:match(pathPattern)
+        title = record.blocked and "ForeverQOL - Protected action" or ((addon or "Unknown addon") .. " - Lua error")
+    end
+    viewer.TitleText:SetText(string.format("%s | %d occurrences | %d / %d", title, total, record and index or 0, #records))
+    body:SetText(record and string.format("Time: %s\nCount: %d\n\n%s\n\nStack:\n%s\n\nLocals:\n%s", record.time, record.count, record.message, details(record), record.locals) or "No Lua errors recorded this session.")
+    body:ClearFocus()
+    scroll:SetVerticalScroll(0)
+    if previousButton then previousButton:SetEnabled(index > 1) end
+    if nextButton then nextButton:SetEnabled(index < #records) end
+end
+local function control(text, x, action)
+    local button = CreateFrame("Button", nil, viewer, "UIPanelButtonTemplate")
+    ForeverQOLStyleButton(button)
+    button:SetSize(100, 24)
+    button:SetPoint("BOTTOMLEFT", x, 14)
+    button:SetText(text)
+    button:SetScript("OnClick", action)
+    return button
+end
+previousButton = control("Previous", 14, function() index = math.max(1, index - 1); render() end)
+nextButton = control("Next", 120, function() index = math.min(#records, index + 1); render() end)
+control("Clear", 226, function() records, seen, total, index = {}, {}, 0, 1; badge:Hide(); render() end)
+local export = CreateFrame("Frame", "ForeverQOLErrorExport", UIParent, "BasicFrameTemplateWithInset,BackdropTemplate")
+export:SetSize(720, 440)
+ForeverQOLStyleDialog(export,720,440)
+export:SetPoint("CENTER")
+export:SetFrameStrata("FULLSCREEN_DIALOG")
+export:SetFrameLevel(110)
+export.TitleText:SetText("Copy all errors - Ctrl+A, Ctrl+C, then paste into chat")
+export:Hide()
+local exportScroll = CreateFrame("ScrollFrame", nil, export, "UIPanelScrollFrameTemplate")
+exportScroll:SetPoint("TOPLEFT", 14, -36)
+exportScroll:SetPoint("BOTTOMRIGHT", -34, 48)
+local exportText = CreateFrame("EditBox", nil, exportScroll)
+exportText:SetMultiLine(true)
+exportText:SetAutoFocus(false)
+exportText:SetFontObject(ChatFontNormal)
+exportText:SetWidth(660)
+exportText:SetHeight(350)
+exportText:EnableMouse(true)
+exportText:SetMaxLetters(0)
+exportScroll:SetScrollChild(exportText)
+exportText:SetScript("OnEscapePressed", function() export:Hide() end)
+exportText:SetScript("OnTextChanged", function(self)
+    self:SetHeight(math.max(350, self:GetNumLines() * 16 + 20))
+    exportScroll:UpdateScrollChildRect()
+end)
+local function selectReport()
+    exportText:SetFocus()
+    exportText:HighlightText(0, -1)
+end
+local selectButton = CreateFrame("Button", nil, export, "UIPanelButtonTemplate")
+ForeverQOLStyleButton(selectButton)
+selectButton:SetSize(140, 24)
+selectButton:SetPoint("BOTTOMLEFT", 14, 12)
+selectButton:SetText("Select All Text")
+selectButton:SetScript("OnClick", selectReport)
+export:SetScript("OnHide", function() exportText:ClearFocus() end)
+local function copyAll()
+    local version, build, _, interface = GetBuildInfo()
+    local loadedVersion="unknown"
+    local getter=C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    if getter then
+        local ok,value=pcall(getter,"ForeverQOL","Version")
+        if ok and (not issecretvalue or not issecretvalue(value)) and type(value)=="string" then loadedVersion=value end
+    end
+    local report = {"FQOL Lua error report", "ForeverQOL version: "..loadedVersion, "Generated: " .. date("%Y-%m-%d %H:%M:%S"),
+        "Client: " .. version .. " / build " .. build .. " / interface " .. interface,
+        string.format("Session occurrences: %d | Stored distinct errors: %d (limit 100)", total, #records)}
+    for i, record in ipairs(records) do
+        report[#report+1] = string.format("\n--- Error %d ---\nTime: %s\nOccurrences: %d\nMessage:\n%s\nStack:\n%s\nLocals:\n%s", i, record.time, record.count, record.message, details(record), record.locals)
+    end
+    if #records == 0 then report[#report+1] = "No errors recorded this session." end
+    local reportText = table.concat(report, "\n")
+    if C_StringUtil and C_StringUtil.EscapeDecimalNonPrintables then
+        reportText = C_StringUtil.EscapeDecimalNonPrintables(reportText)
+    end
+    exportText:SetText(reportText)
+    export:Show()
+    exportScroll:SetVerticalScroll(0)
+    -- Focus after the opening click has finished so it does not clear selection.
+    C_Timer.After(0, function() if export:IsShown() then selectReport() end end)
+end
+control("Copy All", 332, copyAll)
+control("Report bug", 438, function() if ForeverQOLOpenBugReport then ForeverQOLOpenBugReport() end end)
+local function capture(message, stack, locals, context)
+    if issecretvalue and (issecretvalue(message) or issecretvalue(stack) or issecretvalue(locals)) then return end
+    message = tostring(message)
+    stack = stack or debugstack(3, 20, 20)
+    local key = context and message or message .. "\n" .. stack
+    total = total + 1
+    local found = seen[key]
+    if found then
+        local record=records[found]
+        record.count=record.count+1
+        if context then
+            record.lastTime=date("%H:%M:%S")
+            record.context=context
+            record.latestStack=stack
+        end
+    elseif #records < 100 then
+        records[#records + 1] = {message = message, stack = stack, locals = locals or "", time = date("%H:%M:%S"), count = 1}
+        local record=records[#records]
+        if context then
+            record.blocked=true
+            record.firstContext=context
+            record.context=context
+            record.lastTime=record.time
+            record.latestStack=stack
+        end
+        seen[key] = #records
+    end
+    badge:SetText("Lua errors: " .. total)
+    badge:Show()
+    if viewer:IsShown() then render() end
+end
+-- AddLuaErrorHandler is Blizzard-only in Forever (asserts issecure()).
+-- Observe the existing error display rather than registering/replacing handlers.
+local hooked = false
+local function hookErrorDisplay()
+    if hooked or not ScriptErrorsFrame or not ScriptErrorsFrame.DisplayMessageInternal then return end
+    hooksecurefunc(ScriptErrorsFrame, "DisplayMessageInternal", function(_, message, messageType, stack, locals)
+        if messageType == 0 then capture(message, stack, locals) end
+    end)
+    hooked = true
+end
+local loader = CreateFrame("Frame")
+loader:RegisterEvent("ADDON_LOADED")
+loader:RegisterEvent("ADDON_ACTION_BLOCKED")
+loader:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+loader:RegisterEvent("PLAYER_LOGOUT")
+loader:SetScript("OnEvent", function(_, event, addon, functionName)
+    if event=="ADDON_LOADED" then hookErrorDisplay(); return end
+    if event=="PLAYER_LOGOUT" then
+        -- Keep the last session's errors, so a reload does not lose them.
+        if not ForeverQOLDB then return end
+        local list={}
+        for i=1,math.min(40,#records) do
+            local r=records[i]
+            list[i]={message=string.sub(r.message,1,600),stack=string.sub(r.stack,1,3000),count=r.count,time=r.time}
+        end
+        ForeverQOLDB.lastErrors=total>0 and {total=total,distinct=#records,saved=date("%Y-%m-%d %H:%M:%S"),list=list} or nil
+        return
+    end
+    if issecretvalue and (issecretvalue(addon) or issecretvalue(functionName)) then return end
+    if addon~="ForeverQOL" then return end
+    local name=type(functionName)=="string" and functionName or "unknown protected function"
+    local isolation="unknown"
+    if ForeverQOLMapOverlaysAllowed then isolation=ForeverQOLMapOverlaysAllowed() and "off" or "on" end
+    local context="Map overlay isolation: "..isolation.." | Combat: "..(InCombatLockdown() and "yes" or "no")
+    if name=="Search" or name=="Search()" then
+        context=context.." | Native browse test: "..(ns.nativeBrowseTest and "on" or "off")
+    end
+    capture(event..": ForeverQOL -> "..name, nil, "Blizzard reported a protected action block; the event names the function but does not include the original taint source.", context)
+end)
+hookErrorDisplay()
+if not hooked and C_AddOns and C_AddOns.LoadAddOn then
+    C_AddOns.LoadAddOn("Blizzard_ScriptErrorsFrame")
+    hookErrorDisplay()
+end
+-- Observe the native error display without suppressing another diagnostic tool.
+-- Respect the user's scriptErrors preference; never change a global diagnostic CVar.
+badge:SetScript("OnClick", function() if not IsShiftKeyDown() then index = math.max(1, #records); render(); showViewer() end end)
+ForeverQOLErrors = function(command)
+    if command == "exporterrors" then
+        copyAll()
+    elseif command == "testerrors" then
+        capture("FQOL navigation test A - sample entry, not a real fault", "Sample stack A", "")
+        capture("FQOL navigation test B - sample entry, not a real fault", "Sample stack B", "")
+        index = #records
+        render()
+        showViewer()
+    elseif command == "testerror" then
+        C_Timer.After(0, function() error("Forever QOL test error - safe to clear after testing.") end)
+    else render(); showViewer() end
+end

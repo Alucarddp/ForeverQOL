@@ -1,0 +1,148 @@
+-- Guidance along a recorded route. Works out how far along the path the player
+-- is and aims at a spot further on, so a missed point never turns the arrow
+-- around. Reads recordings without changing them.
+local _,ns=...
+local F={}
+ns.RouteFollow=F
+F.HOP=14 -- yards bridged in a straight line after losing the position briefly
+local sqrt,abs,min,max=math.sqrt,math.abs,math.min,math.max
+local AHEAD,NEAR,FAR=16,15,30
+local function dist(a,b) return sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2) end
+-- Fights leave short loops. Skip any that come back to the same spot, unless a
+-- named stop lies on them.
+function F.path(route,limit)
+    local n=min(limit or #route,#route)
+    local out,i={},1
+    while i<=n do
+        local p=route[i]
+        out[#out+1]={x=p.x,y=p.y,z=p.z,label=p.label,gap=p.gap,index=i}
+        local travel,skip=0,nil
+        for j=i+1,n do
+            local q=route[j]
+            travel=travel+dist(route[j-1],q)
+            if travel>90 then break end
+            if travel>8 and abs(q.z-p.z)<3 and dist(p,q)<5 then skip=j end
+            if q.label then break end
+        end
+        i=skip or i+1
+        if skip and skip==n then i=n+1;if route[n].label then out[#out].label=route[n].label end
+        elseif skip then i=skip+1;if route[skip].label then out[#out].label=route[skip].label end end
+    end
+    local at=0
+    for k,p in ipairs(out) do
+        if k>1 then at=at+dist(out[k-1],p) end
+        p.at=at
+    end
+    out.length=at
+    return out
+end
+-- How much of a recording was measured rather than guessed across a gap.
+function F.quality(route)
+    local solid,gaps=0,0
+    for i=2,#route do
+        local d=dist(route[i-1],route[i])
+        if route[i].gap and d>F.HOP then gaps=gaps+d else solid=solid+d end
+    end
+    return solid,gaps
+end
+function F.new(route,limit)
+    return {path=F.path(route,limit),s=0}
+end
+local function spot(path,s)
+    s=max(0,min(path.length,s))
+    for k=2,#path do
+        local b=path[k]
+        if b.at>=s then
+            local a=path[k-1]
+            local t=b.at>a.at and (s-a.at)/(b.at-a.at) or 1
+            return {x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,z=a.z+(b.z-a.z)*t},k
+        end
+    end
+    local p=path[#path]
+    return {x=p.x,y=p.y,z=p.z},#path
+end
+-- A place on the route, as far beyond the current progress as asked.
+function F.ahead(g,distance) return (spot(g.path,g.s+distance)) end
+local function nearest(path,f,from,to,bias)
+    local best,where,off
+    for k=2,#path do
+        local a,b=path[k-1],path[k]
+        if b.at>=from and a.at<=to then
+            local x,y,z=b.x-a.x,b.y-a.y,b.z-a.z
+            local l=x*x+y*y+z*z
+            local t=l>0 and max(0,min(1,((f.x-a.x)*x+(f.y-a.y)*y+(f.z-a.z)*z)/l)) or 0
+            local dz=f.z-a.z-z*t
+            local d=sqrt((f.x-a.x-x*t)^2+(f.y-a.y-y*t)^2+dz*dz)
+            local s=a.at+(b.at-a.at)*t
+            if s>=from-.01 and s<=to+.01 and abs(dz)<7 then
+                local score=d+(bias and .06*abs(s-bias) or 0)
+                if not best or score<best then best,where,off=score,s,d end
+            end
+        end
+    end
+    return where,off
+end
+-- Jump to a recorded point, used by the Prev and Next buttons.
+function F.seek(g,index)
+    for _,p in ipairs(g.path) do
+        if p.index>=index then g.s=p.at;g.joined=true;return end
+    end
+    g.s=g.path.length
+end
+function F.update(g,f,now)
+    local path=g.path
+    if #path<2 then return end
+    local s,off
+    if g.joined then s,off=nearest(path,f,g.s-8,g.s+45,g.s) end
+    if s and off<=NEAR then
+        -- Progress only moves forward; a step back in a fight changes nothing.
+        g.s=max(g.s,s);g.lost=nil
+    else
+        g.lost=g.lost or now
+        -- Off the route for a while, or just starting: rejoin the closest part.
+        if not g.joined or now-g.lost>4 then
+            local a,b=nearest(path,f,0,path.length)
+            if a and b<=FAR then g.s,g.joined,g.lost,off=a,true,nil,b end
+        end
+    end
+    local here=spot(path,g.s)
+    -- Look further ahead on straight parts, less around corners.
+    local goal,k
+    for ahead=AHEAD,4,-3 do
+        goal,k=spot(path,g.s+ahead)
+        local ok=true
+        for _,step in ipairs({.33,.66}) do
+            local m=spot(path,g.s+ahead*step)
+            local ex,ey=here.x+(goal.x-here.x)*step,here.y+(goal.y-here.y)*step
+            if (m.x-ex)^2+(m.y-ey)^2>4 then ok=false end
+        end
+        if ok then break end
+    end
+    -- Where the route doubles back, the spot ahead can be right here. That bit
+    -- counts as walked, unless a named stop lies on it: then go there first.
+    if g.joined and not g.lost then
+        local far=4
+        while (goal.x-f.x)^2+(goal.y-f.y)^2<9 and far<40 and g.s+far<path.length do
+            local stop
+            for _,p in ipairs(path) do
+                if p.label and p.at>g.s+3 and p.at<=g.s+far then stop=p;break end
+            end
+            if stop then
+                if (stop.x-f.x)^2+(stop.y-f.y)^2>=9 then goal,k=spot(path,stop.at);break end
+                g.s=stop.at;far=4
+            end
+            far=far+3
+            goal,k=spot(path,g.s+far)
+            local dx,dy=goal.x-f.x,goal.y-f.y
+            if dx*dx+dy*dy<9 and abs(goal.z-f.z)<4 then g.s=g.s+far;far=4 end
+        end
+    end
+    if g.lost or not g.joined then goal,k=here,select(2,spot(path,g.s)) end
+    local out={x=goal.x,y=goal.y,z=goal.z,gap=path[k].gap,index=path[k].index,
+        left=path.length-g.s,off=off,lost=not g.joined or g.lost~=nil}
+    for q=1,#path do
+        if path[q].label and path[q].at>g.s+3 then out.label,out.toLabel=path[q].label,path[q].at-g.s;break end
+    end
+    out.done=g.joined and not g.lost and out.left<4
+    return out
+end

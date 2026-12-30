@@ -1,0 +1,223 @@
+-- The large route arrow. Turns smoothly, shows where to go and how far.
+local _,ns=...
+local A={}
+ns.RouteArrow=A
+local sin,cos,pi,abs,floor,min,max=math.sin,math.cos,math.pi,math.abs,math.floor,math.min,math.max
+local TEX="Interface\\AddOns\\ForeverQOL\\Textures\\RouteArrow.tga"
+local CELLS=64
+local f,art,title,big,small
+local want,shown,state,staleAt,dim,note
+local colours={route={1,.80,.22},ahead={.35,1,.45},back={.45,.78,1},gap={1,.52,.2},old={.62,.62,.66},calib={.80,.84,.95},search={.80,.84,.95}}
+local function wrap(a) return math.atan2(sin(a),cos(a)) end
+local function saved()
+    if not ForeverQOLDB then return {} end
+    if type(ForeverQOLDB.routeArrow)~="table" then ForeverQOLDB.routeArrow={} end
+    return ForeverQOLDB.routeArrow
+end
+local USUAL=.8
+local function place()
+    local db=saved()
+    local scale=A.scale()
+    f:SetScale(scale)
+    f:ClearAllPoints()
+    if type(db.x)=="number" and type(db.y)=="number" then
+        f:SetPoint("CENTER",UIParent,"BOTTOMLEFT",db.x*UIParent:GetWidth()/scale,db.y*UIParent:GetHeight()/scale)
+    else f:SetPoint("TOP",UIParent,"TOP",0,-96/scale) end
+    -- Only the arrow itself takes the mouse, so the world stays clickable.
+    f:SetHitRectInsets(86,86,22,70)
+    f:EnableMouse(true)
+end
+-- One half turn is drawn. The other half is its mirror image.
+local function cell(texture,angle)
+    local i=floor(abs(angle)/pi*(CELLS-1)+.5)
+    local col,row=i%8,floor(i/8)
+    local l,r=col/8,(col+1)/8
+    -- Positive angles are to the left.
+    if angle>0 then l,r=r,l end
+    texture:SetTexCoord(l,r,row/8,(row+1)/8)
+end
+local function draw(angle) cell(art,angle) end
+-- Green ahead, gold to the side.
+local function blend(texture,angle,alpha)
+    local t=min(1,max(0,(abs(angle)-.25)/.6))
+    local p,q=colours.ahead,colours.route
+    texture:SetVertexColor(p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t,p[3]+(q[3]-p[3])*t,alpha)
+end
+-- The same arrow for the map pin.
+A.texture=TEX
+function A.paint(texture,angle)
+    angle=wrap(angle)
+    cell(texture,angle); blend(texture,angle,1)
+end
+local function tint(angle)
+    local c=colours[state] or colours.route
+    local a=1
+    if state=="route" then
+        blend(art,angle,dim and .72 or 1)
+        return
+    end
+    if state=="old" then a=.45 end
+    -- Slow pulse: this is the last known direction, not a measured one.
+    if state=="calib" or state=="search" then a=.42+.20*sin(GetTime()*4) end
+    art:SetVertexColor(c[1],c[2],c[3],a)
+end
+local function text(y,size,r,g,b)
+    local t=f:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    t:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",size,"OUTLINE")
+    t:SetPoint("TOP",f,"TOP",0,y)
+    t:SetWidth(258);t:SetWordWrap(false);t:SetJustifyH("CENTER")
+    t:SetTextColor(r,g,b)
+    return t
+end
+-- Levels the camera with the game's own camera controls, at a click only.
+-- The tracker reads the tilt meanwhile, which also shows the right direction.
+local LEVEL,STEEP=-.5,-.9
+local mover
+local function tilt()
+    local e=ns.DungeonGrid
+    local t=e and e.track
+    return t and t.on and type(t.pitch)=="number" and t.pitch or nil
+end
+function A.steep()
+    local p=tilt()
+    return p and p<STEEP and type(MoveViewUpStart)=="function" and type(MoveViewDownStart)=="function"
+        and type(MoveViewUpStop)=="function" and type(MoveViewDownStop)=="function" or false
+end
+local function halt()
+    if not mover then return end
+    mover:Hide()
+    pcall(MoveViewUpStop);pcall(MoveViewDownStop)
+end
+function A.level()
+    local from=tilt()
+    if not from or not A.steep() or mover and mover:IsShown() then return end
+    local db=saved()
+    local ok,rate=pcall(C_CVar and C_CVar.GetCVar or GetCVar,"cameraPitchMoveSpeed")
+    rate=ok and (not issecretvalue or not issecretvalue(rate)) and tonumber(rate) or 90
+    local speed=.5
+    local need=math.deg(LEVEL-from)/max(10,rate*speed)
+    if not mover then
+        mover=CreateFrame("Frame");mover:Hide()
+        mover:SetScript("OnUpdate",function(self,dt)
+            self.t=self.t+dt
+            local p=tilt()
+            if p and p>=LEVEL then halt();return end
+            -- Tilting further down instead: go the other way, and remember it.
+            if p and p<self.from-.06 and not self.turned then
+                self.turned=true
+                pcall(self.up and MoveViewUpStop or MoveViewDownStop)
+                self.up=not self.up;saved().levelUp=self.up or nil
+                self.need=self.t+self.need
+                pcall(self.up and MoveViewUpStart or MoveViewDownStart,self.speed)
+            end
+            if self.t>=self.need then
+                -- It did not help as far as anyone can see: try the other way next time.
+                if not (p and p>self.from+.06) then saved().levelUp=not self.up or nil end
+                halt()
+            end
+        end)
+    end
+    mover.t,mover.from,mover.need,mover.speed=0,from,min(2,need),speed
+    mover.turned,mover.up=false,db.levelUp==true
+    mover:Show()
+    pcall(mover.up and MoveViewUpStart or MoveViewDownStart,speed)
+end
+local function build()
+    f=CreateFrame("Frame","ForeverQOLRouteArrow",UIParent)
+    f:SetSize(260,178);f:SetFrameStrata("HIGH")
+    f:SetMovable(true);f:SetClampedToScreen(true)
+    f:RegisterForDrag("LeftButton")
+    local dragged
+    f:SetScript("OnMouseDown",function() dragged=nil end)
+    f:SetScript("OnMouseUp",function(_,button) if button=="LeftButton" and not dragged then A.level() end end)
+    f:SetScript("OnDragStart",function(self) dragged=true;if not saved().locked then self:StartMoving() end end)
+    f:SetScript("OnDragStop",function(self)
+        self:StopMovingOrSizing()
+        local x,y=self:GetCenter()
+        local w,h,s=UIParent:GetWidth(),UIParent:GetHeight(),self:GetScale()
+        if x and y and w>0 and h>0 then local db=saved();db.x,db.y=x*s/w,y*s/h end
+        place()
+    end)
+    art=f:CreateTexture(nil,"ARTWORK")
+    art:SetSize(96,96);art:SetPoint("TOP",f,"TOP",0,-17)
+    art:SetTexture(TEX,nil,nil,"TRILINEAR")
+    title=text(-2,16,1,.82,.25)
+    big=text(-114,18,1,1,1)
+    small=text(-136,12,.80,.84,.90)
+    f:SetScript("OnUpdate",function(_,dt)
+        local over=f:IsMouseOver(-20,-10,24,-24)
+        if over and A.steep() then small:SetText("Click to level the camera")
+        elseif over and not saved().locked then small:SetText("Drag the arrow to move it") elseif note then small:SetText(note) end
+        if not want then return end
+        if staleAt and GetTime()>staleAt then want=nil;A.angle=nil;art:Hide();return end
+        if state=="search" then
+            shown=wrap((shown or 0)-dt*1.6);want=shown
+            draw(shown);tint(shown)
+            return
+        end
+        shown=shown and shown+wrap(want-shown)*(1-math.exp(-dt/.07)) or want
+        shown=wrap(shown)
+        draw(shown);tint(shown)
+    end)
+    place()
+    f:Hide()
+end
+function A.open(heading)
+    if not f then build() end
+    title:SetText(heading or "")
+    f:Show()
+end
+-- angle: turn to make in radians, positive to the left.
+-- guess: worked out without a fresh position, drawn slightly fainter.
+function A.aim(angle,how,guess)
+    if not f then build() end
+    dim=guess
+    want,state,staleAt=wrap(angle),how or "route",nil
+    A.angle=want
+    if not art:IsShown() then shown=want;art:Show() end
+end
+-- The direction is not known at all: turn slowly on the spot until it is.
+function A.search()
+    if not f then build() end
+    A.angle,staleAt,state=nil,nil,"search"
+    if not art:IsShown() then shown=shown or 0;art:Show() end
+    want=shown or 0
+end
+-- Without a position the last direction fades, then disappears.
+function A.lose()
+    if f and want and not staleAt then state,staleAt="old",GetTime()+.8 end
+end
+function A.clear()
+    want,shown,staleAt,A.angle=nil,nil,nil,nil
+    if art then art:Hide() end
+end
+function A.say(heading,main,hint)
+    if not f then build() end
+    title:SetText(heading or "");big:SetText(main or "")
+    note=hint or ""
+    small:SetText(note)
+    if state=="calib" or state=="search" then big:SetTextColor(1,.62,.22) else big:SetTextColor(1,1,1) end
+end
+function A.close()
+    halt()
+    A.clear()
+    if f then f:Hide() end
+end
+function A.scale(v)
+    if v then saved().scale=max(.5,min(2,v));if f then place() end end
+    return type(saved().scale)=="number" and max(.5,min(2,saved().scale)) or USUAL
+end
+function A.isOpen() return f~=nil and f:IsShown() end
+function A.option(cmd)
+    if not f then build() end
+    local db=saved()
+    local size=tonumber(cmd)
+    if size then db.scale=max(.5,min(2,size))
+    elseif cmd=="lock" then db.locked=true
+    elseif cmd=="unlock" then db.locked=nil
+    elseif cmd=="off" then if A.stop then A.stop() end;return
+    elseif cmd=="reset" then db.x,db.y,db.scale,db.locked=nil,nil,nil,nil
+    else print("FQ Routes - /fqroute arrow <size 0.5 to 2>, lock, unlock, reset or off.");return end
+    place()
+    print("FQ Routes - Arrow size "..A.scale()..(db.locked and ", locked" or ", drag to move"))
+end

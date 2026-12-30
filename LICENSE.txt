@@ -1,0 +1,11 @@
+Forever QOL
+Copyright (c) 2026 Alucarddp. All rights reserved.
+
+Players may install and use the official Forever QOL download. Permission
+from the copyright holder is required to redistribute the original addon
+code or artwork, or to distribute modified versions of that original work,
+except as otherwise permitted by law.
+
+Third-party components retain their own licences. The embedded AKForeverBags
+code is distributed under the MIT licence in Libs/ReagentMerge/LICENSE.txt.
+See THIRD_PARTY_NOTICES.md for attribution.

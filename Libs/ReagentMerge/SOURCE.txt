@@ -1,0 +1,6 @@
+AKForeverBags by Purrdee, MIT license.
+https://github.com/ajkatz/AKForeverBags
+Commit 739778c5140b101fc5e4bb05d942e43420505b6c
+Only Core.lua and Reagents.lua are used. Names/commands changed to avoid collisions. Bag-bar docking, sorting and diagnostics modules are not loaded.
+ForeverQOL adaptations: portable Lua 5.1 SafeCall; reagent parking temporarily suspends and restores screen clamping and preserves fresh native anchors.
+0.1.123 review: validate persisted options/character containers/load counter, tolerate non-string profile keys, guard private blocked-action data, cap diagnostic history at 100, remove duplicate slash aliases. Original MIT notice retained.
