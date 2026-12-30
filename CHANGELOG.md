@@ -1,3 +1,10 @@
+# 0.1.409 - Blackrock Depths route, fewer junk selling conflicts
+
+- New ready-made route: Blackrock Depths, from the entrance to Lord Incendius, Magmus and Emperor Dagran Thaurissan. After Lord Incendius it drops to the floor below, with no way back up. The other bosses are not on it yet.
+- Before Magmus the arrow reminds you to light both braziers for the door.
+- Forever QOL no longer sells your greys while Polestar, Mastercraft or OneForAll does, because those keep the ones you still need. One message tells you which addon sells them, and warns you when more than one does.
+- Error reports now say which addon an error most likely comes from, and how many are from Forever QOL.
+
 # 0.1.408 - Double-click a boss for the arrow
 
 - Double-click a boss on the boss screen: the arrow leads there and then on along the route. Double-click it again to stop the arrow. Shift-click does the same.

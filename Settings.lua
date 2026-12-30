@@ -25,7 +25,7 @@ local options={
         option("Reputation progress bar",flag("statusBarRep"),function(v) ForeverQOLDB.statusBarRep=v; ForeverQOLRefreshStatusBar() end,"Show the faction you track in the Reputation window in the compact status bar."),
         option("Minimap button",function() return not ForeverQOLDB.minimap or not ForeverQOLDB.minimap.hide end,function(v) ForeverQOLSetMinimap(v) end),
         option("Quick banker and vendor dialogue",flag("autoServices"),put("autoServices")),
-        option("Sell grey junk at vendors",flag("autoSellJunk"),toggle("autoSellJunk","ForeverQOLToggleAutoSell")),
+        option("Sell grey junk at vendors",flag("autoSellJunk"),toggle("autoSellJunk","ForeverQOLToggleAutoSell"),"Waits while Polestar, Mastercraft or OneForAll sells your greys, because they keep the ones you still need."),
         option("Notify me of party level-ups",flag("partyLevelGrats"),toggle("partyLevelGrats","ForeverQOLToggleLevelGrats")),
     },
     Buffing={

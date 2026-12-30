@@ -65,7 +65,8 @@ local roams={[34]={["targorr the dread"]={x=130,y=0,z=-25.8},["dextren ward"]={x
 -- What a boss needs before he can be fought, shown under the arrow.
 local needs={[429]={["immolthar"]="All 5 crystals must be off",
         ["guard slipkik"]="Door key is in Fengus's chest",["captain kromcrush"]="Guard Mol'dar has the door key"},
-    [229]={["pyroguard emberseer"]="Door opens after all 7 side rooms"}}
+    [229]={["pyroguard emberseer"]="Door opens after all 7 side rooms"},
+    [230]={magmus="Light both braziers to open the door"}}
 local onArrival={[429]={["guard slipkik"]="Shift+right-click to skip it",["captain kromcrush"]="Shift+right-click to skip it"},
     [229]={["pyroguard emberseer"]="Kill the Incarcerators to free him"}}
 -- Entrances of wings without a ready-made route, for the way out.

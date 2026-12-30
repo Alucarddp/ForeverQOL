@@ -1,7 +1,5 @@
 -- Read OneForAll's options through its public API. Leave changes to its own UI.
 local overlaps = {
-    {key="autoSellJunk", other="sellJunk", label="Automatic junk selling",
-        setting="Sell junk", disable=function() ForeverQOLToggleAutoSell() end},
     {key="flightTimerEnabled", other="flightTimes", label="Flight timer",
         setting="Flight times", default=true, disable=function()
             ForeverQOLDB.flightTimerEnabled = false
@@ -76,6 +74,27 @@ StaticPopupDialogs.FOREVERQOL_ATLAS_CONFLICT = {
     OnAccept = function() ForeverQOLDB.conflictAcknowledged.atlasDamageMeter = true end,
     OnHide = closed,
 }
+-- Automatic selling already stands by for these addons; this only explains it.
+StaticPopupDialogs.FOREVERQOL_JUNK_SELLERS = {
+    text = "%s",
+    button1 = "Got it",
+    timeout = 0,
+    hideOnEscape = true,
+    whileDead = true,
+    OnAccept = function(_, names) ForeverQOLDB.conflictAcknowledged.junkSellers = names end,
+    OnHide = closed,
+}
+local function junkSellers()
+    if not ForeverQOLOtherJunkSellers then return end
+    local names, count = ForeverQOLOtherJunkSellers()
+    if not names then return end
+    if count > 1 then
+        return names, names .. (count > 2 and " all" or " both") .. " sell grey items, and each only protects the ones it needs itself. Leave it on in just one of them."
+            .. (ForeverQOLDB.autoSellJunk ~= false and " ForeverQOL leaves selling to them." or "")
+    end
+    if ForeverQOLDB.autoSellJunk == false then return end
+    return names, names .. " already sells grey items, so ForeverQOL leaves it to that. To let ForeverQOL sell them, turn it off in " .. names .. "."
+end
 local function show(key, dialog, text, setting, entry)
     if StaticPopup_Show(dialog, text, setting, entry) then
         shown[key] = true
@@ -91,6 +110,12 @@ scan = function()
     if not shown.atlasDamageMeter and not acknowledged.atlasDamageMeter
         and loaded("AtlasLootClassic") and loaded("Blizzard_DamageMeter") then
         show("atlasDamageMeter", "FOREVERQOL_ATLAS_CONFLICT")
+        return
+    end
+    -- Asked again when another addon starts selling too.
+    local names, text = junkSellers()
+    if names and not shown.junkSellers and acknowledged.junkSellers ~= names then
+        show("junkSellers", "FOREVERQOL_JUNK_SELLERS", text, nil, names)
         return
     end
     for _, entry in ipairs(overlaps) do
@@ -112,7 +137,7 @@ watcher:RegisterEvent("PLAYER_LOGIN")
 watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
 watcher:RegisterEvent("ADDON_LOADED")
 watcher:SetScript("OnEvent", function(_, event, name)
-    if event ~= "ADDON_LOADED" or name == "OneForAll"
+    if event ~= "ADDON_LOADED" or name == "OneForAll" or name == "Polestar" or name == "Mastercraft"
         or name == "AtlasLootClassic" or name == "Blizzard_DamageMeter" then
         schedule()
     end

@@ -8,11 +8,11 @@ This build is a **beta pending live validation**. Target: Forever 1.60.1 (local 
 
 Extract the ZIP so `Interface/AddOns/ForeverQOL/ForeverQOL.toc` exists directly. Avoid an extra nested ForeverQOL folder. Back up your existing addon and SavedVariables before upgrading. Install while the game is closed, then start the game. No external addon is required; the small embedded bag component is included with its licence.
 
-Open settings with `/fqol` or the minimap button. The settings hub has twelve pages. Cooldown bar selection has its own panel. Existing settings and unknown saved keys are retained. Invalid layout records and malformed travel records are repaired individually. Some settings cannot change during combat.
+Open settings with `/fqol` or the minimap button. The settings hub has thirteen pages. Cooldown bar selection has its own panel. Existing settings and unknown saved keys are retained. Invalid layout records and malformed travel records are repaired individually. Some settings cannot change during combat.
 
 ## Behaviour and compatibility
 
-- Merchant automation can sell grey items. Turn it off before visiting vendors if you want to keep greys. The reagent purchase button uses the displayed Crafts count and spends gold only when clicked; inspect quantities and cost first. It follows the profession count until you edit Crafts in the vendor helper; switching recipes resets that choice.
+- Merchant automation can sell grey items. Turn it off before visiting vendors if you want to keep greys. It waits while Polestar, Mastercraft or OneForAll sells greys, because those keep items you still need. The reagent purchase button uses the displayed Crafts count and spends gold only when clicked; inspect quantities and cost first. It follows the profession count until you edit Crafts in the vendor helper; switching recipes resets that choice.
 - Buff helpers prepare secure actions outside combat. One hardware action casts one spell; combat can delay updates to the prepared queue.
 - Native mouseover casting affects harmful spells as well as healing. Macros with explicit targeting can override it.
 - Renew is an expected-duration countdown, not a guaranteed aura measurement; combat dispels can leave it visible until expiry.
@@ -44,6 +44,6 @@ See CHANGELOG.md, LICENSE.txt and THIRD_PARTY_NOTICES.md. Forever QOL's original
 
 ## Bug reports
 
-Use the Report a bug button on any settings page or the Lua-error viewer, or `/fqol bug`. Describe the problem in the editable report, click Select report and press Ctrl+C. Error text is optional: tick Include error text and rebuild before writing your description. Rebuild replaces edits. Reports exclude error locals, names as diagnostic fields, chat and full saved settings; error messages or stacks can still contain private data, so review before sharing. Nothing uploads automatically. Edits last only until reload/logout. The GitHub link points to Alucarddp/ForeverQOL; it works once that public repository is created with Issues enabled.
+Use the Report a bug button on any settings page or the Lua-error viewer, or `/fqol bug`. Describe the problem in the editable report, click Select report and press Ctrl+C. Error text is optional: tick Include error text and rebuild before writing your description. Rebuild replaces edits. Reports exclude error locals, names as diagnostic fields, chat and full saved settings; error messages or stacks can still contain private data, so review before sharing. Nothing uploads automatically. Edits last only until reload/logout. The GitHub link opens the bug report form at [Alucarddp/ForeverQOL](https://github.com/Alucarddp/ForeverQOL/issues).
 
 See [Item scoring](ItemScoring.md) for specialization detection, default stat weights and equipment comparison limits.

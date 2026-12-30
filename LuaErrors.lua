@@ -11,12 +11,42 @@ local function details(record)
     end
     return table.concat(lines,"\n")
 end
+-- Which addon an error most likely comes from. Errors from every addon land here,
+-- so say so before someone reports another addon's bug to us.
+local addonPath="[Aa][Dd][Dd][Oo][Nn][Ss][/\\]([^/\\\r\n]+)[/\\]"
+local own="ForeverQOL"
+local function blizzard(name) return name:find("^Blizzard_")~=nil end
+local function source(record)
+    if record.blocked then return own end
+    local first=record.message:match(addonPath)
+    if first and not blizzard(first) then return first end
+    -- Game code failed: the game names the addon that tainted it.
+    local taint=record.message:match("tainted by '([^']+)'")
+    if taint then return taint end
+    for name in record.stack:gmatch(addonPath) do
+        if not blizzard(name) then return name end
+        first=first or name
+    end
+    return first
+end
+local function sourceLine(record)
+    local name=source(record)
+    if name==own then return "Source: Forever QOL" end
+    local line="Source: "..(name and name.." (not Forever QOL)" or "unknown addon")
+    if record.stack:find("[/\\]"..own.."[/\\]") then line=line.." - Forever QOL is also in the stack" end
+    return line
+end
+local function ownCount()
+    local n=0
+    for _,record in ipairs(records) do if source(record)==own then n=n+1 end end
+    return string.format("Distinct errors from Forever QOL: %d of %d",n,#records)
+end
 -- Public report snapshot excludes locals and caps output for issue submissions.
 function ForeverQOLBugErrorSummary()
-    local lines={string.format("Session occurrences: %d; distinct errors: %d",total,#records)}
+    local lines={string.format("Session occurrences: %d; distinct errors: %d",total,#records),ownCount()}
     for i=math.max(1,#records-4),#records do
         local r=records[i]
-        lines[#lines+1]=string.format("Error %d (x%d):\n%s\nStack:\n%s",i,r.count,
+        lines[#lines+1]=string.format("Error %d (x%d):\n%s\n%s\nStack:\n%s",i,r.count,sourceLine(r),
             string.sub(r.message,1,1200),string.sub(details(r),1,1200))
     end
     if #records==0 then lines[#lines+1]="No Lua errors captured this session." end
@@ -88,12 +118,11 @@ local function render()
     local record = records[index]
     local title = "Lua errors"
     if record then
-        local pathPattern = "[Aa][Dd][Dd][Oo][Nn][Ss][/\\]([^/\\\r\n]+)[/\\]"
-        local addon = record.message:match(pathPattern) or record.stack:match(pathPattern)
+        local addon = source(record)
         title = record.blocked and "ForeverQOL - Protected action" or ((addon or "Unknown addon") .. " - Lua error")
     end
     viewer.TitleText:SetText(string.format("%s | %d occurrences | %d / %d", title, total, record and index or 0, #records))
-    body:SetText(record and string.format("Time: %s\nCount: %d\n\n%s\n\nStack:\n%s\n\nLocals:\n%s", record.time, record.count, record.message, details(record), record.locals) or "No Lua errors recorded this session.")
+    body:SetText(record and string.format("%s\nTime: %s\nCount: %d\n\n%s\n\nStack:\n%s\n\nLocals:\n%s", sourceLine(record), record.time, record.count, record.message, details(record), record.locals) or "No Lua errors recorded this session.")
     body:ClearFocus()
     scroll:SetVerticalScroll(0)
     if previousButton then previousButton:SetEnabled(index > 1) end
@@ -155,11 +184,11 @@ local function copyAll()
         local ok,value=pcall(getter,"ForeverQOL","Version")
         if ok and (not issecretvalue or not issecretvalue(value)) and type(value)=="string" then loadedVersion=value end
     end
-    local report = {"FQOL Lua error report", "ForeverQOL version: "..loadedVersion, "Generated: " .. date("%Y-%m-%d %H:%M:%S"),
+    local report = {"Lua error report, collected by Forever QOL from all addons", "ForeverQOL version: "..loadedVersion, "Generated: " .. date("%Y-%m-%d %H:%M:%S"),
         "Client: " .. version .. " / build " .. build .. " / interface " .. interface,
-        string.format("Session occurrences: %d | Stored distinct errors: %d (limit 100)", total, #records)}
+        string.format("Session occurrences: %d | Stored distinct errors: %d (limit 100)", total, #records), ownCount()}
     for i, record in ipairs(records) do
-        report[#report+1] = string.format("\n--- Error %d ---\nTime: %s\nOccurrences: %d\nMessage:\n%s\nStack:\n%s\nLocals:\n%s", i, record.time, record.count, record.message, details(record), record.locals)
+        report[#report+1] = string.format("\n--- Error %d ---\n%s\nTime: %s\nOccurrences: %d\nMessage:\n%s\nStack:\n%s\nLocals:\n%s", i, sourceLine(record), record.time, record.count, record.message, details(record), record.locals)
     end
     if #records == 0 then report[#report+1] = "No errors recorded this session." end
     local reportText = table.concat(report, "\n")
