@@ -118,6 +118,74 @@ function ForeverQOLStyleInput(box)
     box:HookScript("OnEditFocusGained",function() paint(true) end)
     box:HookScript("OnEditFocusLost",function() paint(false) end)
 end
+-- A name, a slider and a box to type the percentage in. get returns the whole
+-- percentage, set receives it.
+function ForeverQOLSlider(parent,width,font)
+    local f=CreateFrame("Frame",nil,parent); f:SetSize(width,26)
+    f.label=f:CreateFontString(nil,"OVERLAY",font or "GameFontHighlight")
+    f.label:SetPoint("LEFT",0,0); f.label:SetJustifyH("LEFT"); f.label:SetWordWrap(false); f.label:SetTextColor(.94,.95,1)
+    local sign=f:CreateFontString(nil,"OVERLAY",font or "GameFontHighlight")
+    sign:SetPoint("RIGHT",0,0); sign:SetText("%"); sign:SetTextColor(.72,.81,.92)
+    local box=CreateFrame("EditBox",nil,f,"InputBoxTemplate"); f.box=box
+    box:SetSize(32,20); box:SetPoint("RIGHT",-19,0); box:SetAutoFocus(false); box:SetNumeric(true); box:SetMaxLetters(3)
+    box:SetJustifyH("CENTER")
+    local bar=CreateFrame("Slider",nil,f); f.bar=bar
+    bar:SetOrientation("HORIZONTAL"); bar:SetHeight(20); bar:SetPoint("RIGHT",box,"LEFT",-16,0); bar:EnableMouse(true)
+    local track=bar:CreateTexture(nil,"BACKGROUND"); track:SetHeight(4); track:SetPoint("LEFT"); track:SetPoint("RIGHT")
+    track:SetColorTexture(.20,.28,.38,1)
+    local thumb=bar:CreateTexture(nil,"OVERLAY"); thumb:SetSize(9,16); thumb:SetColorTexture(.64,.89,1,1)
+    bar:SetThumbTexture(thumb)
+    local fill=bar:CreateTexture(nil,"ARTWORK"); fill:SetHeight(4); fill:SetPoint("LEFT"); fill:SetPoint("RIGHT",thumb,"CENTER")
+    fill:SetColorTexture(.35,.62,.92,1)
+    local quiet=false
+    local function apply(v)
+        v=math.max(f.low,math.min(f.high,math.floor(v+.5)))
+        if v~=f.get() then f.set(v) end
+    end
+    function f:Refresh()
+        local v=self.get()
+        quiet=true; bar:SetValue(v); quiet=false
+        if not box:HasFocus() then box:SetText(tostring(v)) end
+    end
+    function f:Bind(name,low,high,get,set)
+        self.low,self.high,self.get,self.set=low,high,get,set
+        self.label:SetText(name)
+        quiet=true
+        bar:SetMinMaxValues(low,high); bar:SetValueStep(1)
+        if bar.SetObeyStepOnDrag then bar:SetObeyStepOnDrag(true) end
+        quiet=false
+        self:Refresh()
+    end
+    -- Room for the name, so that sliders below each other start at the same place.
+    function f:SetNameWidth(w) bar:SetPoint("LEFT",w,0) end
+    f:SetNameWidth(80)
+    bar:SetScript("OnValueChanged",function(_,v)
+        if quiet or not f.get then return end
+        if box:HasFocus() then box:ClearFocus() end
+        apply(v); f:Refresh()
+    end)
+    -- Follows while you type, as soon as the number is one that is allowed.
+    box:SetScript("OnTextChanged",function(self,user)
+        local v=user and f.get and tonumber(self:GetText())
+        if not v or v<f.low or v>f.high then return end
+        apply(v)
+        quiet=true; bar:SetValue(v); quiet=false
+    end)
+    box:SetScript("OnEditFocusGained",function(self) self:HighlightText() end)
+    box:SetScript("OnEditFocusLost",function(self)
+        self:HighlightText(0,0)
+        if not f.get then return end
+        local v=tonumber(self:GetText())
+        if v and not self.cancel then apply(v) end
+        self.cancel=nil
+        self:SetText(tostring(f.get())); f:Refresh()
+    end)
+    box:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
+    box:SetScript("OnEscapePressed",function(self) self.cancel=true; self:ClearFocus() end)
+    box:SetScript("OnHide",function(self) if self:HasFocus() then self:ClearFocus() end end)
+    ForeverQOLStyleInput(box)
+    return f
+end
 -- The blue outline around something that is only shown to choose its place.
 function ForeverQOLExampleOutline(owner,left,top,right,bottom,size,what,above)
     local f=CreateFrame("Frame",nil,owner)
@@ -198,7 +266,8 @@ end
 -- Our own menus. The game draws all of its menus from one shared set of frames
 -- and variables. Using that from an addon marks it as touched by the addon, and
 -- then menus the game must protect fail in dungeons, such as Target Marker on a mob.
-local ROW,LINE,EDGE=20,9,6
+local ROW,LINE,EDGE,SLIDE=20,9,6,28
+local function tall(entry) return entry.kind=="line" and LINE or entry.kind=="slider" and SLIDE or ROW end
 -- Whisper through the game's own chat box. An addon may not open it: that marks the box
 -- as ours and breaks it later. But a click on a player's name in a link frame of the game
 -- runs only the game's code. So lay an unseen player link over the button.
@@ -241,6 +310,12 @@ function Item:CreateButton(text,fn) return add(self,"button",text,fn) end
 function Item:CreateCheckbox(text,get,fn) return add(self,"check",text,fn,get) end
 function Item:CreateRadio(text,get,fn) return add(self,"radio",text,fn,get) end
 function Item:CreateDivider() return add(self,"line") end
+-- A percentage from low to high. The menu stays open.
+function Item:CreateSlider(text,low,high,get,fn)
+    local item=add(self,"slider",text,fn,get)
+    item.low,item.high=low,high
+    return item
+end
 function Item:SetEnabled(on) self.off=not on end
 -- The entry opens a whisper to this player in the game's chat box.
 function Item:SetWhisper(name) self.whisper=name end
@@ -263,7 +338,7 @@ local function paint(level)
     local top=frame.first
     for i,row in ipairs(frame.rows) do
         local entry=item.items[i]
-        local high=entry and (entry.kind=="line" and LINE or ROW) or 0
+        local high=entry and tall(entry) or 0
         local fits=entry and i>=top and -y+high<=last+.5
         row.entry=entry
         row:SetShown(fits and true or false)
@@ -272,9 +347,17 @@ local function paint(level)
             y=y-high
             local kind=entry.kind
             local on=kind~="title" and kind~="line" and not entry.off
-            row:EnableMouse(kind~="line")
+            row:EnableMouse(kind~="line" and kind~="slider")
             row.line:SetShown(kind=="line")
-            row.label:SetText(kind=="line" and "" or tostring(entry.text or ""))
+            row.label:SetText((kind=="line" or kind=="slider") and "" or tostring(entry.text or ""))
+            if kind=="slider" then
+                if not row.slider then
+                    row.slider=ForeverQOLSlider(row,200)
+                    row.slider:SetPoint("LEFT",6,0); row.slider:SetPoint("RIGHT",-6,0)
+                end
+                row.slider:Bind(entry.text,entry.low,entry.high,entry.get,entry.fn)
+            end
+            if row.slider then row.slider:SetShown(kind=="slider") end
             row.label:ClearAllPoints()
             row.label:SetPoint("LEFT",(kind=="check" or kind=="radio") and 22 or 6,0)
             if kind=="title" then row.label:SetTextColor(1,.82,.25) elseif on then row.label:SetTextColor(.94,.95,1) else row.label:SetTextColor(.47,.50,.56) end
@@ -294,7 +377,7 @@ local function paint(level)
     frame.down:SetShown(y<-1e4)
 end
 local function pick(level,entry)
-    if entry.off or entry.kind=="title" or entry.kind=="line" then return end
+    if entry.off or entry.kind=="title" or entry.kind=="line" or entry.kind=="slider" then return end
     if #entry.items>0 and not entry.fn then return end
     local before=opened
     local answer=entry.fn and entry.fn()
@@ -387,7 +470,8 @@ function show(level,item,anchor)
         row.label:SetText(tostring(entry.text or ""))
         local w=number(row.label:GetStringWidth()) or 120
         width=math.max(width,w+((entry.kind=="check" or entry.kind=="radio") and 34 or 18)+(#entry.items>0 and 16 or 0))
-        height=height+(entry.kind=="line" and LINE or ROW)
+        if entry.kind=="slider" then width=math.max(width,290) end
+        height=height+tall(entry)
     end
     local scale=UIParent:GetEffectiveScale()
     local room=(number(UIParent:GetHeight()) or 768)-40

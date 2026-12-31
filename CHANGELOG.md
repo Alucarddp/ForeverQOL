@@ -1,3 +1,9 @@
+# 0.1.422 - Size the boss screen by its corner
+
+- Drag the bottom right corner of the boss screen to make it larger or smaller. The corner is hidden while the screen is locked in place.
+- Background and size are sliders now, with a box to type the percentage in. So are the size and opacity of the dungeon arrow on the settings page.
+- The Way out button is now called Find exit.
+
 # 0.1.421 - Buff reminder below the FQ bar
 
 - The missing buff reminder no longer gets stuck behind the FQ bar. On the bar or right below it, it hangs centred under the bar and moves down when the bar shows XP, reputation or pet rows. Shift-drag it further away to keep it anywhere else.

@@ -264,7 +264,7 @@ local stops={
     {"Kirtonos the Herald",186,{-.5,.35,-1.1,.2,0}},
     {"Jandice Barov",142,{1.2,.3,-.4,.8,0}},
     {"Darkmaster Gandling",204,{-1.7,-.6,.5,-.3,0}},
-    {"Way out",231,{2.6,1.1,-.5,.3,0}},
+    {"Exit",231,{2.6,1.1,-.5,.3,0}},
 }
 -- The dungeon arrow, walking a made-up route. tall: text around it, else beside it.
 local function arrow(p,tall)
@@ -542,7 +542,7 @@ local function ready()
     local p=page("ready","Ready","INV_Misc_Rune_01")
     heading(p,"You're ready","Have fun out there.")
     local lines={
-        {"In a dungeon","|cffffd84aDouble-click a boss|r for the arrow. Drag the arrow to where you like it. |cffffd84aWay out|r leads you to the exit."},
+        {"In a dungeon","|cffffd84aDouble-click a boss|r for the arrow. Drag the arrow to where you like it. |cffffd84aFind exit|r leads you to the exit."},
         {"Best results","Keep the camera a little behind you. On Calibrating, hold it still for a second."},
         {"Next upgrade","|cffffd84a/fqupgrades|r searches the auction house, |cffffd84a/fqdung|r the dungeons."},
         {"All settings","|cffffd84a/fqol|r opens every option. |cffffd84a/fqsetup|r opens this window again."},

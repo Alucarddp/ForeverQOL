@@ -580,10 +580,11 @@ local function dungeonPage(p,features,y)
             return v,label..": "..tostring(v)..(type(v)=="number" and "%" or "")
         end,function() return list end,set,p)
     end
-    local function percent(values)
-        local list={}
-        for _,v in ipairs(values) do list[#list+1]={v,v.."%"} end
-        return list
+    local function slide(c,x,row,width,label,room,low,high,get,set)
+        local s=ForeverQOLSlider(c,width,"ForeverQOLUIFontSmall")
+        s:SetPoint("TOPLEFT",x,row); s:SetNameWidth(room)
+        s:Bind(label,low,high,get,function(v) if not combat() then set(v) end end)
+        p.updates[#p.updates+1]=function() s:Refresh() end
     end
     local function whole(v) return math.floor(v*100+.5) end
     -- One button for both, so nobody has to find out which example is which.
@@ -613,27 +614,27 @@ local function dungeonPage(p,features,y)
     end
     y=y-40
     local c=card(p.frame,"Dungeon arrow",y,124)
-    pick(c,16,-44,150,"Size",percent({50,60,70,80,90,100,120,150,200}),function() return whole(arrow.scale()) end,function(v) arrow.scale(v/100) end)
-    pick(c,174,-44,202,"Colour",{{"auto","green and gold"},{"gold","gold"},{"green","green"},{"blue","blue"},{"white","white"},{"red","red"},{"purple","purple"}},
+    slide(c,20,-45,222,"Size",38,50,200,function() return whole(arrow.scale()) end,function(v) arrow.scale(v/100) end)
+    slide(c,266,-45,242,"Opacity",58,20,100,function() return whole(arrow.alpha()) end,function(v) arrow.alpha(v/100) end)
+    pick(c,528,-44,226,"Colour",{{"auto","green and gold"},{"gold","gold"},{"green","green"},{"blue","blue"},{"white","white"},{"red","red"},{"purple","purple"}},
         function() return arrow.color() end,function(v) arrow.color(v) end)
-    pick(c,384,-44,154,"Opacity",percent({100,90,80,70,60,50,40,30}),function() return whole(arrow.alpha()) end,function(v) arrow.alpha(v/100) end)
-    pick(c,546,-44,208,"Text",{{"all","everything"},{"short","no boss name"},{"distance","distance only"},{"none","none"}},
+    pick(c,168,-84,208,"Text",{{"all","everything"},{"short","no boss name"},{"distance","distance only"},{"none","none"}},
         function() return arrow.words() end,function(v) arrow.words(v) end)
     action(c,"Reset arrow",16,-84,150,function() arrow.reset() end,p)
     switch(c,option("Lock the arrow in place",function() return arrow.locked() end,function(v) arrow.locked(v) end,
         "The arrow can no longer be dragged. Size, colour and opacity also apply to the waypoint arrow, which has a place of its own."),389,-83,p)
     if not panel then return end
     c=card(p.frame,"Dungeon boss screen",y-136,204)
-    pick(c,16,-44,170,"Size",percent({70,80,90,100,115,130,150}),function() return whole(panel.size()) end,function(v) panel.resize(v/100) end)
-    pick(c,194,-44,230,"Background",{{0,"none"},{25,"25%"},{50,"50%"},{75,"75%"},{100,"solid"}},function() return whole(panel.shade()) end,function(v) panel.opacity(v/100) end)
-    pick(c,432,-44,322,"Portraits in a row",{{5,"5"},{6,"6"},{7,"7"},{8,"8"},{10,"10"}},function() return panel.columns() end,function(v) panel.set("columns",v~=5 and v or nil) end)
+    slide(c,20,-45,222,"Size",38,60,160,function() return whole(panel.size()) end,function(v) panel.resize(v/100) end)
+    slide(c,266,-45,242,"Background",82,0,100,function() return whole(panel.shade()) end,function(v) panel.opacity(v/100) end)
+    pick(c,528,-44,226,"Portraits in a row",{{5,"5"},{6,"6"},{7,"7"},{8,"8"},{10,"10"}},function() return panel.columns() end,function(v) panel.set("columns",v~=5 and v or nil) end)
     local function on(key) return function() return ForeverQOLDB[key]~=false end end
     local function shown(key) return function(v) if v then panel.set(key,nil) else panel.set(key,false) end end end
     for i,entry in ipairs({
         option("Time, bosses and gold",on("bossPanelInfo"),shown("info"),"The row of numbers below the dungeon name."),
         option("Route numbers on the portraits",on("bossPanelNumbers"),shown("numbers"),"The order in which the arrow leads you past the bosses."),
         option("Mark a clicked boss with a skull",on("bossSkull"),function(v) panel.set("skull",v) end,"Only outside combat, and only when the boss is in range."),
-        option("Lock the boss screen in place",function() return ForeverQOLDB.bossPanelLocked==true end,function(v) panel.set("locked",v or nil) end,"The boss screen can no longer be dragged."),
+        option("Lock the boss screen in place",function() return ForeverQOLDB.bossPanelLocked==true end,function(v) panel.set("locked",v or nil) end,"The boss screen can no longer be dragged or sized."),
     }) do switch(c,entry,14+((i-1)%2)*375,-83-math.floor((i-1)/2)*40,p) end
     action(c,"Reset boss screen",16,-164,190,function() panel.reset() end,p)
 end

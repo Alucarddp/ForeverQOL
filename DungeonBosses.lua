@@ -83,7 +83,7 @@ local function seal()
     return "none"
 end
 local vaelan={key="vaelan",name="Vaelan",stop=true,here="Talk to the Scarshield Infiltrator",spot={x=57.1,y=-399.7,z=43.6}}
-local wayOut={key="way out",name="Way out",stop=true,here="The exit is right here"}
+local wayOut={key="way out",name="Exit",label="Find exit",stop=true,here="The exit is right here"}
 -- The last two of the five crystals that shield Immol'thar are off the way to
 -- him, one on each side. The other three are passed anyway.
 local crystals={[429]={
@@ -548,7 +548,7 @@ function T.start(b)
     if b==vaelan then b.was=seal() end
     if b and b.stop then
         local g=graph(id)
-        if g and not g.ways[b.key] then print("FQ Routes - The way out is not known here yet. Record this dungeon from the entrance twice.");return end
+        if g and not g.ways[b.key] then print("FQ Routes - The exit is not known here yet. Record this dungeon from the entrance twice.");return end
     elseif b and not T.located(id,b) then
         print("FQ Routes - "..b.name.." is not on any recording yet. Kill it once while recording.");return
     end
@@ -1122,19 +1122,65 @@ local function options(owner)
         end
         root:CreateTitle("Click on a boss")
         root:CreateCheckbox("Mark it with a skull",skull,function() ForeverQOLDB.bossSkull=not skull();P.refresh() end)
-        root:CreateTitle("Background")
-        for _,v in ipairs({0,.25,.5,.75,1}) do
-            choice(v==0 and "None" or v==1 and "Solid" or (v*100).."%",function() return opacity()==v end,function() P.opacity(v) end)
-        end
-        root:CreateTitle("Size")
-        for _,v in ipairs({.7,.8,.9,1,1.15,1.3}) do
-            choice(floor(v*100+.5).."%",function() return math.abs(P.size()-v)<.01 end,function() P.resize(v) end)
-        end
+        root:CreateTitle("Look")
+        root:CreateSlider("Background",0,100,function() return floor(opacity()*100+.5) end,function(v) P.opacity(v/100) end)
+        root:CreateSlider("Size",60,160,function() return floor(P.size()*100+.5) end,function(v) P.resize(v/100) end)
         if ForeverQOLOpenSettings then
             root:CreateDivider()
             root:CreateButton("All arrow and boss screen settings",function() ForeverQOLOpenSettings("Dungeons") end)
         end
     end)
+end
+-- The corner that sizes the screen. The top left corner stays where it is, and
+-- the screen follows the mouse along its diagonal.
+local grip
+local function where()
+    local x,y=GetCursorPosition()
+    local s=UIParent:GetEffectiveScale()
+    return x/s,y/s
+end
+local function anchor()
+    local x,y=frame:GetLeft(),frame:GetTop()
+    if x and y then ForeverQOLDB.bossPanelAt={x=x,y=y} end
+end
+local function sized()
+    tip(grip);GameTooltip:SetText(("Size %d%%"):format(floor(P.size()*100+.5)),1,.82,.25)
+    GameTooltip:AddLine("Drag to make the boss screen larger or smaller.",1,1,1,true);GameTooltip:Show()
+end
+local function letGo()
+    if not grip.from then return end
+    grip.from=nil;grip:SetScript("OnUpdate",nil)
+    if not locked() then anchor();P.place() end
+    if not grip:IsMouseOver() then GameTooltip:Hide() end
+    if ns.RefreshSettings then ns.RefreshSettings() end
+end
+local function follow()
+    if locked() or not IsMouseButtonDown("LeftButton") then letGo();return end
+    local g=grip.from
+    local x,y=where()
+    local v=g.size*(1+((x-g.x)*g.w+(g.y-y)*g.h)/(g.w*g.w+g.h*g.h))
+    v=max(60,min(160,floor(v*100+.5)))/100
+    if math.abs(v-P.size())<.005 then return end
+    P.resize(v);sized()
+end
+local function buildGrip()
+    grip=CreateFrame("Button",nil,frame);grip:SetSize(15,15);grip:SetPoint("BOTTOMRIGHT",-3,3)
+    grip:SetFrameLevel(frame:GetFrameLevel()+10)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    grip:SetScript("OnMouseDown",function(_,mouse)
+        if mouse~="LeftButton" or ForeverQOLDB.bossPanelLocked then return end
+        if locked() then P.say("Not during a fight",1,.6,.45);P.refresh();return end
+        anchor()
+        local s=P.size()
+        local x,y=where()
+        grip.from={x=x,y=y,size=s,w=frame:GetWidth()*s,h=frame:GetHeight()*s}
+        grip:SetScript("OnUpdate",follow)
+    end)
+    grip:SetScript("OnMouseUp",letGo);grip:SetScript("OnHide",letGo)
+    grip:SetScript("OnEnter",sized)
+    grip:SetScript("OnLeave",function() if not grip.from then GameTooltip:Hide() end end)
 end
 -- Asks once more, so a stray click does not cut the run in two.
 local function restart()
@@ -1198,7 +1244,7 @@ local function build()
     go:SetScript("OnClick",restart)
     extras={}
     for i,b in ipairs({wayOut,vaelan}) do
-        local e=button(frame,b.name,WIDE-PAD*2)
+        local e=button(frame,b.label or b.name,WIDE-PAD*2)
         e:SetHeight(20);e.stop=b;extras[i]=e
         e:SetScript("OnClick",function()
             if P.sample then P.say("This is only an example",.75,.78,.86);return end
@@ -1208,7 +1254,7 @@ local function build()
             P.refresh()
         end)
         e:SetScript("OnEnter",function(self)
-            tip(self);GameTooltip:SetText(b.name,1,.82,.25)
+            tip(self);GameTooltip:SetText(b.label or b.name,1,.82,.25)
             if b==wayOut then GameTooltip:AddLine("Shows the arrow to the exit of the dungeon.",1,1,1,true)
             else
                 local state,q=seal()
@@ -1265,6 +1311,7 @@ local function build()
         tick=0;P.refresh()
     end)
     frame:HookScript("OnHide",function() if ns.BossLoot then ns.BossLoot.hide() end end)
+    buildGrip()
     P.place()
     frame:Hide()
 end
@@ -1286,6 +1333,7 @@ local function arrange()
     purse:ClearAllPoints();purse:SetPoint("TOPLEFT",PAD+inner*2/3,-BAND-3)
     rule:ClearAllPoints()
     rule:SetPoint("TOPLEFT",PAD,-TOP+5);rule:SetPoint("TOPRIGHT",-PAD,-TOP+5)
+    grip:SetShown(not ForeverQOLDB.bossPanelLocked)
 end
 function P.place()
     if locked() then P.due=true;return end
@@ -1349,6 +1397,7 @@ function P.opacity(v)
     ForeverQOLDB.bossPanelOpacity=max(0,min(1,v))
     if frame then look() end
     if ask then dressAsk() end
+    if ns.RefreshSettings then ns.RefreshSettings() end
 end
 function P.resize(v)
     local old=type(ForeverQOLDB.bossPanelScale)=="number" and ForeverQOLDB.bossPanelScale or 1
@@ -1359,6 +1408,7 @@ function P.resize(v)
     if frame then P.place() end
     if ask then dressAsk() end
     if ns.BossLoot then ns.BossLoot.look() end
+    if ns.RefreshSettings then ns.RefreshSettings() end
 end
 local function clock(s)
     s=floor(s or 0)
@@ -1483,7 +1533,7 @@ function P.refresh()
             local state=seal()
             mark="|TInterface\\GossipFrame\\"..(state=="ready" and "ActiveQuestIcon" or state=="none" and "AvailableQuestIcon" or "IncompleteQuestIcon")..":14:14|t "
         end
-        e:SetText((T.target()==b and "|cffffd84a> |r" or "")..mark..b.name)
+        e:SetText((T.target()==b and "|cffffd84a> |r" or "")..mark..(b.label or b.name))
         if calm then
             local half=stops[2] and (WIDE-PAD*2-4)/2 or WIDE-PAD*2
             e:SetShown(on);e:SetWidth(half)
