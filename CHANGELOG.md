@@ -1,3 +1,7 @@
+# 0.1.426 - Marduk and Vectus on the route
+
+- Scholomance: the ready-made route now leads to Marduk Blackpool and Vectus in the viewing room, between Rattlegore and Ras Frostwhisper. Leave them out with Shift+right-click on their portraits, and the arrow goes straight past the room as before.
+
 # 0.1.425 - Every run is recorded again
 
 - Fixed: route recording silently stopped in dungeons where all 20 slots were taken. The weakest recording now makes room for the new run. The route in use, the one chosen for playback and routes you named yourself are never replaced.
