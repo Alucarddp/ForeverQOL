@@ -296,7 +296,7 @@ function ForeverQOLWhisperLink(button)
     frame:Hide()
     return frame
 end
-local levels,opened,closedOwner,closedAt={},nil,nil,0
+local levels,opened,closedOwner,closedAt,onClose={},nil,nil,0,nil
 local function number(v) return not (issecretvalue and issecretvalue(v)) and type(v)=="number" and v or nil end
 local Item={}
 Item.__index=Item
@@ -328,6 +328,9 @@ local function close()
     closedOwner,closedAt=opened,GetTime()
     opened=nil
     closeFrom(1)
+    local after=onClose
+    onClose=nil
+    if after then after() end
 end
 ForeverQOLCloseMenu=close
 local show
@@ -527,6 +530,15 @@ end
 -- o.menu(root) adds its own entries above the look. o.changed() runs after locking.
 function ForeverQOLFloat(frame,key,title,o)
     local F={}
+    -- Escape closes the window. The game hides everything on its list at once, so the
+    -- window is off that list while its menu is open: the menu goes first.
+    local function escape(on)
+        for i=#UISpecialFrames,1,-1 do
+            if UISpecialFrames[i]==frame:GetName() then table.remove(UISpecialFrames,i) end
+        end
+        if on then table.insert(UISpecialFrames,frame:GetName()) end
+    end
+    escape(true)
     local function saved(name,low,high,standard)
         local v=ForeverQOLDB[key..name]
         return type(v)=="number" and math.max(low,math.min(high,v)) or standard
@@ -607,6 +619,11 @@ function ForeverQOLFloat(frame,key,title,o)
                 F.look(); F.place(); changed()
             end)
         end,space)
+        if opened==self then
+            escape(false)
+            -- Back on it a moment later, not while the game is still going through it.
+            onClose=function() C_Timer.After(0,function() if opened~=cog then escape(true) end end) end
+        end
     end)
     -- The corner follows the mouse along the diagonal of the window.
     local grip=CreateFrame("Button",nil,frame); F.grip=grip

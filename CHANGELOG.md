@@ -1,3 +1,7 @@
+# 0.1.437 - Escape closes the buff assignments
+
+- Escape closes the buff assignments window. With its cog menu open, the first press closes the menu and the second the window.
+
 # 0.1.436 - A cross on the settings menus
 
 - The cog menus of the boss screen and the buff assignments have a cross to close them. Clicking anywhere else still closes them too.
