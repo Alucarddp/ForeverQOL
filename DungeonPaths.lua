@@ -62,6 +62,14 @@ local raw={
         -- From Overlord Wyrmthalak off the platform and off the bridge into Urok's hall.
         {"-40.5 -499.5 89.9,-42.3 -495.7 89.7,~-46 -481 76.6,-51.7 -470 77.4,-53.2 -465 77.8"},
         {"-52.8 -401.5 77.4,~-69 -392.5 43.5,-72 -394.5 42.8"},
+        -- On the way out: from the hall of Quartermaster Zigris down to the long walkway,
+        -- instead of around by Mother Smolderweb and the lower city.
+        {"-61.7 -388.4 46.1,-57 -391.5 46.2,-52 -393.5 47.3,-47 -398 49,v-38.5 -411 31.4,-37 -415 31.4"},
+        -- Straight to Overlord Wyrmthalak: off the long walkway into the lower city, past
+        -- Highlord Omokk, War Master Voone and Shadow Hunter Vosh'gajin. Only in skip mode.
+        skip={key="lskip",wing="lbrs",bosses={"Overlord Wyrmthalak"},
+            {"-40 -520.8 28.9,-39.8 -514 28.9,-42 -505.5 28.9,v-47.5 -494.5 15,-51.5 -489 15.7,-56 -486.3 15.8"},
+            {"-155.3 -368.8 63.6,-160.5 -367 63.8,-163.5 -359.1 63.7,-162 -354.4 63.9,-161 -349.4 63.8,-158.4 -345 64.4,-153.3 -343.8 65"}},
         more={name="Upper Blackrock Spire",
             {"Pyroguard Emberseer","78.4 -227.8 49.5,79.1 -233 51.9,79.7 -242 55.5,80 -247 56.5,81 -252 58.5,81.5 -258 59.5,82.5 -264 60.6,84.5 -270 61,87 -276 61.5,89 -282 61.5,92 -289 61.5,95.5 -295 61.8,97 -304 63,97 -311 64,100 -316 66.5,106 -318.5 69.5,112 -318.2 70.8,118 -318.2 71.5,124 -318.1 72,129.7 -318 72.2,135.6 -317.6 71.6,141.6 -317.3 71,146.6 -317 71,152.5 -316 71,159.4 -314.7 71,165.1 -312.9 71,170.7 -311.1 71.9,176.4 -309.2 73.8,182 -307.4 76.6,187.6 -305.2 76.7,193.1 -303 76.7,196.8 -298.4 76.7,199.6 -293.7 77,202.3 -289.3 77,209.5 -286.9 76.7,214.5 -287.5 77,220 -285 77.3,224.2 -281.9 77.6,225 -277.2 79.4,225.2 -271.5 80.4,225 -266.8 82.2,223.8 -260.1 84.6,218.9 -259.1 84.8,214.1 -259.5 86.1,211 -259.4 90.8,205 -259.5 92,199.1 -259.1 91.7,193.1 -259 91.6,187.2 -258.7 91.6,181 -259 92,175 -259 91.6,169 -260.5 91.5,162 -262.5 91.3,156 -264.5 91.2,150.5 -268.5 91.1,144.3 -272 91"},
             {"Solakar Flamewreath","144.3 -272 91,135.9 -272.3 91.2,131.2 -268.8 91.2,127.4 -264.9 91,122.5 -259.6 91.2,116.6 -258.4 91.5,110 -258.8 91.4,104 -259 91.3,98.5 -259 91.4,89.5 -258.7 91.8,83.5 -257.3 92.8,77.6 -256.5 93.2,69 -254.5 95.6,64 -256 96.7"},
@@ -83,7 +91,7 @@ local raw={
             -- Past Warchief Rend Blackhand and The Beast: a jump from the corner of the
             -- corridor up to the ledge below General Drakkisath's balcony, where he is
             -- pulled down to. The jump needs Aspect of the Pack. Only used in skip mode.
-            skip={wing="ubrs",bosses={"Pyroguard Emberseer","Solakar Flamewreath","General Drakkisath"},
+            skip={key="skip",wing="ubrs",bosses={"Pyroguard Emberseer","Solakar Flamewreath","General Drakkisath"},
                 jump={x=53,y=-237},buff=13159,need="Aspect of the Pack",
                 -- Recordings of the skip stay out of here, so they cannot lead a normal run up.
                 zone={39,57,-286,-242,101.5},
@@ -169,7 +177,7 @@ local function build(legs)
     if legs.more then path.more=build(legs.more) end
     if legs.skip then
         path.skip=build(legs.skip)
-        for _,key in ipairs({"wing","bosses","jump","buff","need","zone","here"}) do path.skip[key]=legs.skip[key] end
+        for _,key in ipairs({"key","wing","bosses","jump","buff","need","zone","here"}) do path.skip[key]=legs.skip[key] end
     end
     return path
 end

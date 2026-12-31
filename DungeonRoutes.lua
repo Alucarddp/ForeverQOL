@@ -1296,10 +1296,11 @@ routeCommand=function(cmd)
         local T,here=ns.DungeonTour,instance()
         if not here or (cmd=="run" and not T.ask(true)) or (cmd=="skip" and here~=229) then print("FQ Routes - Only LBRS and UBRS have a run to choose.");return end
         if cmd=="run" then return end
-        local on=not T.skipRun(here)
-        T.choose(here,on and "skip" or "ubrs")
+        local on,low=not T.skipRun(here),ns.RouteBook.wing()=="lbrs"
+        T.choose(here,on and (low and "lskip" or "skip") or low and "lbrs" or "ubrs")
         T.start()
-        print(on and "FQ Routes - Skip run on. The jump needs a Hunter with Aspect of the Pack." or "FQ Routes - Skip run off, back to the full clear.")
+        print(on and (low and "FQ Routes - LBRS skip run on, straight to Overlord Wyrmthalak." or "FQ Routes - UBRS skip run on. The jump needs a Hunter with Aspect of the Pack.")
+            or "FQ Routes - Skip run off, back to the full clear.")
         return
     end
     if cmd=="go" and ns.DungeonTour then ns.DungeonTour.start();return end
@@ -1311,7 +1312,7 @@ routeCommand=function(cmd)
     if cmd=="help" then
         print("FQ Routes - /fqroute bosses for the boss screen, /fqroute go to follow the boss route, /fqroute arrow 1.2 or bosses 0.9 to resize, /fqroute opacity 40 for the boss screen background.")
         print("FQ Routes - /fqroute settings for every option of the arrow and the boss screen, with a preview.")
-        print("FQ Routes - /fqroute run asks again whether it is LBRS or UBRS. /fqroute skip switches the UBRS skip run on or off.")
+        print("FQ Routes - /fqroute run asks again whether it is LBRS or UBRS. /fqroute skip switches the skip run of that half on or off.")
         print("FQ Routes - /fqroute log on starts the combat log in every dungeon.")
         print("FQ Routes - /fqroute follow, stop, auto on or auto off. Use /fqrouteinfo last for reports.")
         print("Use /fqroute stock list or /fqroute stock follow 3 to remember a playback route.")

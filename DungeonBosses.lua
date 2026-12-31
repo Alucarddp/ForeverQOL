@@ -178,11 +178,11 @@ local function learn(id,name)
 end
 -- A dungeon can have a skip run: fewer bosses, over a short cut that not every group
 -- can take. It is a mode of its own, so the normal route never leads there.
-local function skipLine(id)
+local function skipLine(id,key)
     local made=ns.RoutePaths and ns.RoutePaths[id]
     while made do
         local s=made.skip
-        if s then
+        if s and s.key==key then
             if not s.on then
                 s.on,s.notes={},{}
                 for _,name in ipairs(s.bosses) do s.on[norm(name)]=true end
@@ -196,7 +196,17 @@ end
 -- The skip run in use here, or nothing.
 function T.skipRun(id)
     local on=ForeverQOLDB and ForeverQOLDB.skipRuns
-    return type(on)=="table" and on[id]==true and skipLine(id) or nil
+    on=type(on)=="table" and on[id]
+    -- true is how 0.1.438 and older noted the one of UBRS.
+    return on and skipLine(id,on==true and "skip" or on) or nil
+end
+-- The ground that belongs to a skip run alone.
+local function skipZone(id)
+    local made=ns.RoutePaths and ns.RoutePaths[id]
+    while made do
+        if made.skip and made.skip.zone then return made.skip.zone end
+        made=made.more
+    end
 end
 local function skips(id)
     ForeverQOLDB.bossRoute=type(ForeverQOLDB.bossRoute)=="table" and ForeverQOLDB.bossRoute or {}
@@ -206,7 +216,7 @@ end
 function T.onRoute(id,b)
     local s=T.skipRun(id)
     if s and b.wing==s.wing then
-        local v=skips(id.."skip")[b.key]
+        local v=skips(id..s.key)[b.key]
         if v~=nil then return v end
         return s.on[b.key]==true
     end
@@ -216,7 +226,7 @@ function T.onRoute(id,b)
 end
 function T.toggle(id,b)
     local s=T.skipRun(id)
-    skips(s and b.wing==s.wing and id.."skip" or id)[b.key]=not T.onRoute(id,b)
+    skips(s and b.wing==s.wing and id..s.key or id)[b.key]=not T.onRoute(id,b)
     T.dirty,T.replan=true,true
 end
 -- Kills come from the gold log, which survives a reload, and from this visit.
@@ -397,22 +407,23 @@ local function graph(id)
     mapAt=now
     -- The recording in progress keeps growing, so join it in now and then only.
     if have and mapSize==size and (live-mapLive<40 and live>=mapLive or now-mapBuilt<60) then return have end
-    local s,skipping=skipLine(id),T.skipRun(id)
+    local zone,skipping=skipZone(id),T.skipRun(id)
     job={id=id,size=size,live=live,run=coroutine.create(function()
-        if s then paths=apartFrom(paths,s.zone) end
+        if zone then paths=apartFrom(paths,zone) end
         if skipping then
             for _,link in ipairs(skipping.links) do paths[#paths+1]=link end
-            paths[#paths+1]=skipping
+            if #skipping>0 then paths[#paths+1]=skipping end
         end
         return join(id,paths)
     end)}
     worker:Show()
     return have
 end
-function T.setSkip(id,on)
-    if not skipLine(id) or (T.skipRun(id)~=nil)==(on==true) then return end
+-- key: which skip run, or nothing for the normal route.
+function T.setSkip(id,key)
+    if T.skipRun(id)==(key and skipLine(id,key) or nil) then return end
     if type(ForeverQOLDB.skipRuns)~="table" then ForeverQOLDB.skipRuns={} end
-    ForeverQOLDB.skipRuns[id]=on and true or nil
+    ForeverQOLDB.skipRuns[id]=key
     -- Another set of ways: make the map anew.
     map,mapID,mapAt,job=nil,nil,nil,nil
     T.manual=nil
@@ -774,7 +785,7 @@ function T.tick(f,why,now,face)
     if face and x*x+y*y>=1 then A.aim(math.atan2(y,x)-face,how)
     elseif angle then A.aim(angle,how,true)
     else A.lose() end
-    A.say(target.name,("%.0f yd"):format(max(far,g.left)),g.lost and "Back to the route" or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and "Unrecorded stretch, check the map"
+    A.say(target.name,("%.0f yd"):format(max(far,g.left)),g.lost and "Back to the route" or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and up<-.5 and "Drop ahead" or g.gap and "Unrecorded stretch, check the map"
         or not face and not angle and "Walk forward" or jump(id) or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or target.needs or "")
 end
 
@@ -869,6 +880,7 @@ end
 -- apart. Ask once per run, and lead the arrow and file the recording accordingly.
 local runs={[229]={
     {key="lbrs",wing="lbrs",short="LBRS",last="Overlord Wyrmthalak",tip="From Highlord Omokk to Overlord Wyrmthalak."},
+    {key="lskip",wing="lbrs",short="LBRS skip run",last="Overlord Wyrmthalak",skip=true,tip="Straight to Overlord Wyrmthalak: off the long walkway into the lower city, past Highlord Omokk, War Master Voone and Shadow Hunter Vosh'gajin. Shift+right-click a boss to put it back on the route."},
     {key="ubrs",wing="ubrs",short="UBRS",last="General Drakkisath",tip="The full clear, from Pyroguard Emberseer to General Drakkisath."},
     {key="skip",wing="ubrs",short="UBRS skip run",last="General Drakkisath",skip=true,tip="Pyroguard Emberseer, Solakar Flamewreath, then a jump onto the ledge below General Drakkisath. Nobody makes that jump without Aspect of the Pack."}}}
 function T.choice(id)
@@ -881,7 +893,7 @@ function T.choose(id,key)
     ForeverQOLDB.runChoice=key and {map=id,key=key,uid=r and r.map==id and r.uid or nil} or nil
     local o=T.choice(id)
     ns.RouteBook.choose(o and o.wing)
-    T.setSkip(id,o~=nil and o.skip==true)
+    T.setSkip(id,o and o.skip and o.key or nil)
     T.manual=nil
     T.dirty,T.replan,P.stale,P.orderMap=true,true,true,nil
 end
@@ -903,7 +915,7 @@ local function buildAsk()
     ask=CreateFrame("Frame","ForeverQOLRunChoice",UIParent,"BackdropTemplate")
     ask:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
         tile=true,tileSize=16,edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
-    ask:SetSize(196,140)
+    ask:SetSize(196,164)
     ask:SetFrameStrata("DIALOG");ask:SetToplevel(true);ask:EnableMouse(true);ask:SetClampedToScreen(true)
     ask:SetMovable(true);ask:RegisterForDrag("LeftButton")
     ask:SetScript("OnDragStart",ask.StartMoving)
@@ -916,7 +928,7 @@ local function buildAsk()
     local x=CreateFrame("Button",nil,ask,"UIPanelCloseButton");x:SetSize(18,18);x:SetPoint("TOPRIGHT",-4,-4)
     x:SetScript("OnClick",function() ask.open=nil;ask:Hide() end)
     ask.rows={}
-    for i=1,3 do
+    for i=1,4 do
         local b=button(ask,"",196-PAD*2)
         b:SetHeight(20);b:SetPoint("TOPLEFT",PAD,-28-(i-1)*24)
         b:SetScript("OnClick",function(self)
@@ -933,7 +945,7 @@ local function buildAsk()
         b:SetScript("OnLeave",function() GameTooltip:Hide() end)
         ask.rows[i]=b
     end
-    ask.note=font(ask,10);ask.note:SetPoint("TOPLEFT",PAD,-101)
+    ask.note=font(ask,10);ask.note:SetPoint("TOPLEFT",PAD,-125)
     local never=CreateFrame("Button",nil,ask);never:SetSize(100,14);never:SetPoint("BOTTOMLEFT",PAD,8)
     never.text=font(never,10,.62,.68,.76);never.text:SetPoint("LEFT");never.text:SetText("Do not ask again")
     never:SetScript("OnEnter",function(self) self.text:SetTextColor(1,1,1) end)
@@ -947,7 +959,7 @@ local function buildAsk()
     function ask.update()
         if ask.map~=ns.RouteBook.here() then ask.open=nil;ask:Hide();return end
         local have=hunter()
-        ask.note:SetText(have and "Hunter in your group" or "Skip run: no Hunter in your group")
+        ask.note:SetText(have and "Hunter in your group" or "UBRS skip: no Hunter here")
         ask.note:SetTextColor(have and .45 or 1,have and 1 or .60,have and .55 or .45)
     end
     ask:SetScript("OnUpdate",function(_,dt)

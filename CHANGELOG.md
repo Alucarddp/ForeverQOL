@@ -1,3 +1,9 @@
+# 0.1.439 - LBRS skip run
+
+- New run to pick at the door of Blackrock Spire: the LBRS skip run, straight to Overlord Wyrmthalak. It drops off the long walkway into the lower city, past Highlord Omokk, War Master Voone and Shadow Hunter Vosh'gajin. Any boss can be put back on the route.
+- Find exit in LBRS knows a shorter way: from the hall of Quartermaster Zigris down to the long walkway.
+- /fqroute skip switches the skip run of the half you are in.
+
 # 0.1.438 - Windows no longer mix
 
 - Fixed: icons of our windows could show on top of another window, such as Forever Dungeon Journal, while the rest was behind it. The window you open or click last now comes forward as a whole.
