@@ -1,3 +1,11 @@
+# 0.1.427 - What is worth farming
+
+- Dungeon Gold ranks your dungeons by gold per hour, with the average length and gold of a run on each card. Green pays better than your average hour, red pays worse.
+- New filters on that page: sort by gold per hour, gold per run or shortest run, only runs up to 30, 45 or 60 minutes, and completed or all runs.
+- The cards for Both sides, Several wings and runs without a known wing are gone, so Stratholme has two and Dire Maul three. Those runs are still in Dungeon Performance and Run History.
+- Visits without a boss, loot or repairs no longer count as runs, even when marked as completed. Show all records in Run History still lists them.
+- The filters for character, dungeon, dates, solo or group and the other sort orders moved to Dungeon Performance.
+
 # 0.1.426 - Marduk and Vectus on the route
 
 - Scholomance: the ready-made route now leads to Marduk Blackpool and Vectus in the viewing room, between Rattlegore and Ras Frostwhisper. Leave them out with Shift+right-click on their portraits, and the arrow goes straight past the room as before.

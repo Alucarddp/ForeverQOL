@@ -41,7 +41,6 @@ local wings={
         {"Dire Maul: West","prince tortheldrin","tendris warpwood","illyanna ravenoak","magister kalendris","immol'thar","tsu'zee","lord hel'nurath"},
         {"Dire Maul: North","king gordok","guard mol'dar","stomper kreeg","guard fengus","guard slip'kik","captain kromcrush","cho'rush the observer"}},
 }
-local wingFamily={[229]="Blackrock Spire",[329]="Stratholme",[429]="Dire Maul"}
 local wingOf={}
 for map,list in pairs(wings) do
     wingOf[map]={}
@@ -67,6 +66,23 @@ local function runName(run)
     end
     if best and not tie then return list[best][1] end
     return run.name
+end
+
+-- A visit to several wings, or one that never showed its wing, says nothing
+-- about what either wing earns.
+local function oneWing(run)
+    local list=wings[run.map]
+    if not list then return true end
+    local name=runName(run)
+    for _,wing in ipairs(list) do if wing[1]==name then return true end end
+    return false
+end
+
+-- Stepped in and out again: no boss, no loot, no repairs. Not a run, even
+-- when it was marked as completed.
+local function blank(run)
+    return run.exited and not run.suspended and run~=F.activeRun() and (run.raw or 0)==0 and (run.repairs or 0)==0
+        and not next(run.items or {}) and not next(run.made or {}) and not next(run.bosses or {}) or false
 end
 
 local function status(run, legacy, split)
@@ -112,7 +128,7 @@ local function collect(character, days, archived, all)
         for _, run in ipairs(records or {}) do
             if type(run) == "table" and (run.entered or 0) >= cutoff and
                 (all or (not not run.archived) == archived) then
-                rows[#rows+1] = {owner=owner, run=run, legacy=legacy, split=flags and flags[run]}
+                rows[#rows+1] = {owner=owner, run=run, legacy=legacy, split=flags and flags[run],blank=not legacy and blank(run)}
             end
         end
     end
@@ -136,21 +152,23 @@ end
 -- include the money from farming trash or leaving before the final boss.
 local function counted(entry,scope)
     local r=entry.run
-    return not entry.legacy and not entry.split and r.exited and not r.suspended and r~=F.activeRun()
+    return not entry.legacy and not entry.split and not entry.blank and r.exited and not r.suspended and r~=F.activeRun()
         and (scope=="all" or (scope=="clear" and r.cleared) or scope==mode(r))
 end
 
-local function earnings(entries,sortKey,scope)
+local function earnings(entries,scope)
     local groups,rows={},{}
-    local total={count=0,profit=0,raw=0,missing=0,seconds=0,timed=0,clears=0}
+    local total={count=0,seconds=0,timed=0,mixed=0}
     for _,entry in ipairs(entries) do
         local r=entry.run
-        if counted(entry,scope) then
+        if counted(entry,scope) and not oneWing(r) then
+            total.mixed=total.mixed+1
+        elseif counted(entry,scope) then
             local name=runName(r)
             local s=groups[name]
             if not s then
-                s={name=name,map=r.map,latest=entry,recent=r.entered or 0,count=0,clears=0,
-                    raw=0,repairs=0,profit=0,missing=0,seconds=0,timed=0,clearCount=0,clearSeconds=0}
+                s={name=name,map=r.map,latest=entry,count=0,clears=0,raw=0,repairs=0,profit=0,missing=0,
+                    seconds=0,timed=0,timedRuns=0,clearCount=0,clearSeconds=0}
                 groups[name]=s
                 rows[#rows+1]=s
             end
@@ -158,7 +176,6 @@ local function earnings(entries,sortKey,scope)
             s.count=s.count+1
             if r.cleared then
                 s.clears=s.clears+1
-                total.clears=total.clears+1
                 if r.clearSeconds then
                     s.clearCount=s.clearCount+1
                     s.clearSeconds=s.clearSeconds+r.clearSeconds
@@ -169,56 +186,55 @@ local function earnings(entries,sortKey,scope)
             s.repairs=s.repairs+r.repairs
             s.profit=s.profit+profit
             s.missing=s.missing+missing
+            total.count=total.count+1
             if (r.seconds or 0)>0 then
                 s.seconds=s.seconds+r.seconds
                 s.timed=s.timed+profit
+                s.timedRuns=s.timedRuns+1
                 total.seconds=total.seconds+r.seconds
                 total.timed=total.timed+profit
             end
-            total.count=total.count+1
-            total.profit=total.profit+profit
-            total.raw=total.raw+r.raw
-            total.missing=total.missing+missing
         end
     end
+    total.rate=F.rate(total.timed,total.seconds)
     for _,s in ipairs(rows) do
         s.rate=F.rate(s.timed,s.seconds)
         s.average=s.profit/s.count
+        s.length=s.timedRuns>0 and s.seconds/s.timedRuns or nil
         s.clearTime=s.clearCount>0 and s.clearSeconds/s.clearCount or nil
+        -- Against the hourly average of all these runs together.
+        s.versus=s.rate and total.rate and total.rate>0 and s.rate/total.rate-1 or nil
     end
-    table.sort(rows,function(a,b)
-        local x,y=a[sortKey] or -math.huge,b[sortKey] or -math.huge
-        if x~=y then return x>y end
-        return a.name<b.name
-    end)
     return rows,total
 end
 
--- Two columns. Wings of one dungeon stay next to each other and start on the
--- left; a dungeon without wings moves up when that would leave a hole.
-local function sideBySide(rows)
-    local groups,byMap={},{}
+-- Best first. Only the length of a run is better when it is lower.
+local function ranked(rows,key)
+    table.sort(rows,function(a,b)
+        local x,y=a[key],b[key]
+        if x~=y then
+            if not x or not y then return x~=nil end
+            if key=="length" then return x<y end
+            return x>y
+        end
+        return a.name<b.name
+    end)
+    return rows
+end
+
+-- One lucky run should not be called the best farm while others are proven.
+local PROVEN=3
+local function bestOf(rows,key)
+    local best
     for _,s in ipairs(rows) do
-        local g=wings[s.map] and byMap[s.map]
-        if not g then
-            g={}
-            groups[#groups+1]=g
-            if wings[s.map] then byMap[s.map]=g end
+        local value=s[key]
+        if value then
+            local proven=s.count>=PROVEN
+            local better=not best or (key=="length" and value<best[key]) or (key~="length" and value>best[key])
+            if not best or (proven and best.count<PROVEN) or (proven==(best.count>=PROVEN) and better) then best=s end
         end
-        g[#g+1]=s
     end
-    local out={}
-    while #groups>0 do
-        local pick=1
-        if #out%2==1 and #groups[1]>1 then
-            pick=nil
-            for i,g in ipairs(groups) do if #g==1 then pick=i; break end end
-        end
-        if pick then
-            for _,s in ipairs(table.remove(groups,pick)) do out[#out+1]=s end
-        else out[#out+1]=false end
-    end
-    return out
+    return best
 end
 
 local themes={[329]="Cinders",[289]="Spire",[230]="Forge",[229]="Forge",[48]="Spire",
@@ -278,6 +294,12 @@ local function coins(value,round)
     return (value<0 and "-" or "")..out
 end
 
+local function minutes(seconds)
+    if not seconds then return "--" end
+    local m=math.max(1,math.floor(seconds/60+.5))
+    return m>=60 and ("%dh %02dm"):format(math.floor(m/60),m%60) or m.." min"
+end
+
 local function plural(n,word) return n.." "..word..(n==1 and "" or "s") end
 
 local CARD,CARD_STEP,CARD_WIDTH,LIST_HEIGHT=78,84,366,330
@@ -295,12 +317,13 @@ local function goldCards(panel,text,open)
         GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
         GameTooltip:SetText(s.name)
         local function line(k,v) GameTooltip:AddDoubleLine(k,v,.80,.86,.94,1,1,1) end
-        line("Average per run",F.cash(s.average))
         line("Average per hour",F.cash(s.rate))
+        line("Average per run",F.cash(s.average))
+        line("Average time inside",duration(s.length))
         line("Visits / completed",s.count.." / "..s.clears)
         line("Average clear",duration(s.clearTime))
         line("Best clear",duration(s.best))
-        line("Time inside",duration(s.seconds))
+        line("Total time inside",duration(s.seconds))
         line("Coin looted",F.cash(s.raw))
         line("Loot value (vendor)",F.cash(s.profit-s.raw+s.repairs))
         line("Repairs",F.cash(s.repairs))
@@ -328,14 +351,14 @@ local function goldCards(panel,text,open)
             return t
         end
         b.title=label(106,7,252,"LEFT")
-        b.visits=label(106,29,164,"LEFT","GameFontHighlightSmall"); b.visits:SetTextColor(.68,.77,.87)
-        b.average=label(264,24,94,"RIGHT")
-        b.average:SetFont(STANDARD_TEXT_FONT,19,"")
+        b.visits=label(106,29,124,"LEFT","GameFontHighlightSmall")
+        b.rate=label(230,24,128,"RIGHT")
+        b.rate:SetFont(STANDARD_TEXT_FONT,19,"")
         rect("ARTWORK",106,49,252,3,.16,.22,.30,1)
         b.bar=rect("OVERLAY",106,49,252,3,.98,.76,.32,1)
-        b.rate=label(106,58,80,"LEFT","GameFontHighlightSmall")
-        b.clear=label(182,58,90,"CENTER","GameFontHighlightSmall")
-        b.total=label(268,58,90,"RIGHT","GameFontHighlightSmall")
+        b.length=label(106,58,56,"LEFT","GameFontHighlightSmall")
+        b.average=label(162,58,106,"CENTER","GameFontHighlightSmall")
+        b.versus=label(268,58,90,"RIGHT","GameFontHighlightSmall")
         b:SetScript("OnEnter",tooltip)
         b:SetScript("OnLeave",function() GameTooltip:Hide() end)
         b:SetScript("OnClick",function(self)
@@ -355,24 +378,29 @@ local function goldCards(panel,text,open)
                 b:SetPoint("TOPLEFT",(index-1)%2*(CARD_WIDTH+8),-math.floor((index-1)/2)*CARD_STEP)
                 F.setGoldCardArt(b.art,s,.47,true)
                 b.title:SetText(s.name)
-                b.visits:SetText(plural(s.count,"run").."  ·  "..s.clears.." completed")
-                b.average:SetText(coins(s.average)..(s.missing>0 and " *" or ""))
-                if s.average<0 then b.average:SetTextColor(.96,.48,.42) else b.average:SetTextColor(1,.90,.62) end
-                b.bar:SetShown(s.average>0)
-                b.bar:SetWidth(math.max(2,252*math.min(1,math.max(0,s.average)/math.max(1,top))))
-                b.rate:SetText(coins(s.rate)..small("/h"))
-                b.clear:SetText(small("clear ")..duration(s.clearTime))
-                b.total:SetText(small("total ")..coins(s.profit,true))
+                b.visits:SetText(s.count==1 and "only 1 run" or plural(s.count,"run"))
+                if s.count<PROVEN then b.visits:SetTextColor(.95,.70,.35) else b.visits:SetTextColor(.68,.77,.87) end
+                -- Green pays better than your average hour, red pays worse.
+                local r,g,blue=1,.90,.62
+                if (s.rate or 0)<0 or (s.versus and s.versus<=-.1) then r,g,blue=.96,.48,.42
+                elseif s.versus and s.versus>=.1 then r,g,blue=.48,.88,.63 end
+                b.rate:SetTextColor(r,g,blue)
+                b.rate:SetText(coins(s.rate)..(s.missing>0 and "*" or "")..small("/h"))
+                b.bar:SetShown((s.rate or 0)>0)
+                b.bar:SetColorTexture(r,g,blue,1)
+                b.bar:SetWidth(math.max(2,252*math.min(1,math.max(0,s.rate or 0)/math.max(1,top))))
+                b.length:SetText(minutes(s.length))
+                b.average:SetText(coins(s.average)..small(" a run"))
+                b.versus:SetText(s.versus and ("%+d%%"):format(math.floor(s.versus*100+.5))..small(" vs avg") or "")
+                b.versus:SetTextColor(r,g,blue)
                 if GameTooltip:IsOwned(b) then tooltip(b) end
             end
         end
     end
     scroll:HookScript("OnVerticalScroll",paint)
     return function(list,reset)
-        scroll:SetShown(list~=nil)
-        if not list then return end
-        data,top=sideBySide(list),0
-        for _,s in ipairs(list) do top=math.max(top,s.average) end
+        data,top=list,0
+        for _,s in ipairs(list) do top=math.max(top,s.rate or 0) end
         local height=math.max(LIST_HEIGHT,math.ceil(#data/2)*CARD_STEP)
         child:SetHeight(height)
         scroll:UpdateScrollChildRect()
@@ -381,19 +409,20 @@ local function goldCards(panel,text,open)
     end
 end
 
-local function performance(rows)
+local function performance(rows, sortKey)
     local byDungeon, result = {}, {}
     for _, entry in ipairs(rows) do
         local run = entry.run
-        if not entry.legacy and not entry.split and run.exited and run ~= F.activeRun() then
+        if not entry.legacy and not entry.split and not entry.blank and run.exited and run ~= F.activeRun() then
             local key = runName(run)
             local stats = byDungeon[key]
             if not stats then
                 stats = {name=key, mode=mode(run), difficulty=run.difficulty, completed=0, clears=0,
-                    clearSeconds=0, timed=0, count=0, seconds=0, copper=0, ratedCopper=0, missing=0}
+                    clearSeconds=0, timed=0, count=0, seconds=0, copper=0, ratedCopper=0, missing=0, raw=0, recent=0}
                 byDungeon[key] = stats
                 result[#result+1] = stats
             end
+            stats.recent = math.max(stats.recent, run.entered or 0)
             if stats.mode~=mode(run) then stats.mode="All modes" end
             if run.cleared then
                 stats.completed = stats.completed + 1
@@ -407,6 +436,7 @@ local function performance(rows)
                 local copper, missing = F.estimate(entry.owner, run)
                 stats.count = stats.count + 1
                 stats.copper = stats.copper + copper
+                stats.raw = stats.raw + run.raw
                 stats.missing = stats.missing + missing
                 if run.seconds > 0 then
                     stats.timed = stats.timed + 1
@@ -416,7 +446,16 @@ local function performance(rows)
             end
         end
     end
+    for _,stats in ipairs(result) do
+        stats.rate = F.rate(stats.ratedCopper, stats.seconds)
+        stats.average = stats.count>0 and stats.copper/stats.count or nil
+        stats.total = stats.count>0 and stats.copper or nil
+    end
     table.sort(result, function(a,b)
+        if sortKey and sortKey~="name" then
+            local x, y = a[sortKey] or -math.huge, b[sortKey] or -math.huge
+            if x ~= y then return x > y end
+        end
         if a.name ~= b.name then return a.name < b.name end
         if a.difficulty ~= b.difficulty then return a.difficulty < b.difficulty end
         return a.mode < b.mode
@@ -566,12 +605,14 @@ function ForeverQOLBuildFarmingPage(page, card, text, action, selector, switch, 
     local character, days = "", 0
     -- Open on the character being played. An alt without runs shows everyone.
     local characterChosen=false
-    local function defaultCharacter()
-        if characterChosen then return end
+    local function playedCharacter()
         local guid=UnitGUID("player")
         if type(guid)~="string" or (issecretvalue and issecretvalue(guid)) then return end
         local owner=F.characters()[guid]
-        character=owner and owner.farming and owner.farming.runs and #owner.farming.runs>0 and guid or ""
+        return owner and owner.farming and owner.farming.runs and #owner.farming.runs>0 and guid or ""
+    end
+    local function defaultCharacter()
+        if not characterChosen then character=playedCharacter() or character end
     end
     local dungeon=""
     local refreshList, render
@@ -760,41 +801,21 @@ function ForeverQOLBuildFarmingPage(page, card, text, action, selector, switch, 
     comparison1:SetWordWrap(false); comparison2:SetWordWrap(false)
 
     local goldPanel=panels["Dungeon Gold"]
-    filters(goldPanel,184,390,118)
-    -- Kept apart from the other tabs: opening a card must not filter this page.
-    -- "map:329" stands for every run of a dungeon with wings.
-    local goldDungeon=""
-    local function inGoldDungeon(run)
-        local map=goldDungeon:match("^map:(%d+)$")
-        return goldDungeon=="" or (map and run.map==tonumber(map)) or runName(run)==goldDungeon
-    end
-    local function goldDungeonLabel()
-        local map=goldDungeon:match("^map:(%d+)$")
-        return goldDungeon=="" and "All dungeons" or map and wingFamily[tonumber(map)]..": All" or goldDungeon
-    end
-    local sortKey,scope="average","all"
-    local sorts={recent="Most recent",profit="Total profit",rate="Profit / hour",average="Profit / run",raw="Coin looted"}
-    local scopes={all="All visits",Solo="Solo",Group="Group",clear="Completed"}
-    selector(goldPanel,190,-3,194,function() return goldDungeon,goldDungeonLabel() end,function()
-        local found=earnings(collect(character,days,false),"recent",scope)
-        local choices,perMap={},{}
-        for _,s in ipairs(found) do
-            choices[#choices+1]={s.name,s.name}
-            if wings[s.map] then perMap[s.map]=(perMap[s.map] or 0)+1 end
-        end
-        for map,n in pairs(perMap) do
-            if n>1 then choices[#choices+1]={"map:"..map,wingFamily[map]..": All"} end
-        end
-        table.sort(choices,function(a,b) return a[2]<b[2] end)
-        table.insert(choices,1,{"","All dungeons"})
-        return choices
-    end,function(v) goldDungeon=v; refreshList(true) end,page)
-    selector(goldPanel,514,-3,132,function() return scope,scopes[scope] end,function()
-        return {{"all",scopes.all},{"Solo",scopes.Solo},{"Group",scopes.Group},{"clear",scopes.clear}}
-    end,function(v) scope=v; refreshList(true) end,page)
-    selector(goldPanel,652,-3,118,function() return sortKey,sorts[sortKey] end,function()
-        return {{"recent",sorts.recent},{"profit",sorts.profit},{"rate",sorts.rate},{"average",sorts.average},{"raw",sorts.raw}}
+    -- This page answers one question: what is worth farming now. It has its own
+    -- filters, and the ones for looking back are on Dungeon Performance.
+    local sortKey,longest,goldScope="rate",0,"clear"
+    local sorts={rate="Best gold per hour",average="Best gold per run",length="Shortest runs"}
+    local lengths={[0]="Any run length",[30]="Up to 30 minutes",[45]="Up to 45 minutes",[60]="Up to 1 hour"}
+    local goldScopes={clear="Completed runs only",all="Include unfinished runs"}
+    selector(goldPanel,0,-3,250,function() return sortKey,sorts[sortKey] end,function()
+        return {{"rate",sorts.rate},{"average",sorts.average},{"length",sorts.length}}
     end,function(v) sortKey=v; refreshList(true) end,page)
+    selector(goldPanel,260,-3,250,function() return longest,lengths[longest] end,function()
+        return {{0,lengths[0]},{30,lengths[30]},{45,lengths[45]},{60,lengths[60]}}
+    end,function(v) longest=v; refreshList(true) end,page)
+    selector(goldPanel,520,-3,250,function() return goldScope,goldScopes[goldScope] end,function()
+        return {{"clear",goldScopes.clear},{"all",goldScopes.all}}
+    end,function(v) goldScope=v; refreshList(true) end,page)
     local function goldTile(i,label,hero)
         local tile=panel(goldPanel,(i-1)*195,-38,185,76)
         if hero then
@@ -810,31 +831,20 @@ function ForeverQOLBuildFarmingPage(page, card, text, action, selector, switch, 
         detail:SetTextColor(unpack(muted)); detail:SetWordWrap(false)
         return function(amount,line) value:SetText(amount); detail:SetText(line) end
     end
-    local averageTile=goldTile(1,"Average per run",true)
-    local hourTile,totalTile,runsTile=goldTile(2,"Average per hour"),goldTile(3,"Total profit"),goldTile(4,"Dungeon runs")
+    local hourTile,runTile=goldTile(1,"Best per hour",true),goldTile(2,"Best per run")
+    local shortTile,averageTile=goldTile(3,"Shortest run"),goldTile(4,"Your average per hour")
     local goldEmpty=notice(goldPanel,"No finished dungeon runs match these filters.",8,-154,700)
     local goldHint=notice(goldPanel,"",4,-463,756)
     local paintGold=goldCards(goldPanel,text,function(s)
         archived=false; dungeon=s.name; selected=s.latest
+        character,days,characterChosen=playedCharacter() or "",0,false
         selectTab("Run History")
     end)
-    -- One dungeon chosen: its runs take the place of the cards.
-    local goldRuns=CreateFrame("Frame",nil,goldPanel)
-    goldRuns:SetPoint("TOPLEFT",0,-122); goldRuns:SetSize(770,334); goldRuns:Hide()
-    local goldRunsTitle=text(goldRuns,"",6,-4,730,"GameFontNormal")
-    goldRunsTitle:SetWordWrap(false)
-    local goldRunCols={{8,140},{152,56},{212,104},{320,92,"RIGHT"},{418,100,"RIGHT"},{524,104,"RIGHT"},{634,98,"RIGHT"}}
-    for i,label in ipairs({"Entered","Mode","Status","Time inside","Coin","Profit / hour","Profit"}) do
-        local col=goldRunCols[i]
-        local heading=notice(goldRuns,label,col[1],-29,col[2])
-        heading:SetJustifyH(col[3] or "LEFT"); heading:SetTextColor(unpack(muted))
-    end
-    local paintGoldRuns=list(goldRuns,text,0,-48,744,284,26,function(entry)
-        archived=false; dungeon=runName(entry.run); selected=entry
-        selectTab("Run History")
-    end,nil,goldRunCols)
     local perf = panels["Dungeon Performance"]
-    filters(perf)
+    filters(perf,184,390,118)
+    local scope,perfSort="all","name"
+    local scopes={all="All visits",Solo="Solo",Group="Group",clear="Completed"}
+    local perfSorts={name="Name",recent="Most recent",total="Total profit",rate="Profit / hour",average="Profit / run",raw="Coin looted"}
     local function dungeonPicker(parent,x,y,width)
         return selector(parent,x,y,width,function() return dungeon,dungeon=="" and "All dungeons" or dungeon end,function()
             local names,seen={},{}
@@ -848,9 +858,14 @@ function ForeverQOLBuildFarmingPage(page, card, text, action, selector, switch, 
             return choices
         end,function(value) dungeon=value; selected=nil; refreshList(true); render() end,page)
     end
-    action(perf,"All runs",445,-3,105,function()
-        dungeon=""; selected=nil; refreshList(false,true)
-    end,page)
+    dungeonPicker(perf,190,-3,194)
+    selector(perf,514,-3,132,function() return scope,scopes[scope] end,function()
+        return {{"all",scopes.all},{"Solo",scopes.Solo},{"Group",scopes.Group},{"clear",scopes.clear}}
+    end,function(v) scope=v; refreshList(true) end,page)
+    selector(perf,652,-3,118,function() return perfSort,perfSorts[perfSort] end,function()
+        return {{"name",perfSorts.name},{"recent",perfSorts.recent},{"total",perfSorts.total},
+            {"rate",perfSorts.rate},{"average",perfSorts.average},{"raw",perfSorts.raw}}
+    end,function(v) perfSort=v; refreshList(true) end,page)
     local performanceCols={{6,222},{235,88,"RIGHT"},{330,139,"RIGHT"},{474,111,"RIGHT"},{591,135,"RIGHT"}}
     for i,label in ipairs({"Dungeon / mode","Completed","Clear avg / best","Est. / run","Est. / hour"}) do
         local col=performanceCols[i]
@@ -951,8 +966,8 @@ function ForeverQOLBuildFarmingPage(page, card, text, action, selector, switch, 
         if selected then F.setCompleted(selected.run,not selected.run.cleared) end
     end,page)
     selector(hist,0,-447,252,function()
-        return showSplits and "all" or "reliable",showSplits and "Show all records" or "Hide split records"
-    end,function() return {{"all","Show all records"},{"reliable","Hide split records"}} end,function(value)
+        return showSplits and "all" or "reliable",showSplits and "Show all records" or "Hide split and empty records"
+    end,function() return {{"all","Show all records"},{"reliable","Hide split and empty records"}} end,function(value)
         showSplits=value=="all"; selected=nil; refreshList(true)
     end,page)
     selector(hist, 0,-479,252,function()
@@ -1099,10 +1114,10 @@ function ForeverQOLBuildFarmingPage(page, card, text, action, selector, switch, 
                 local stamp=run.exited or (entry.legacy and run.left) or run.entered
                 local bucket=getBucket and stamp and getBucket(stamp)
                 local inPeriod=period=="session" and (not began or (stamp or 0)>=began) or bucket~=nil
-                if (inPeriod or (period=="session" and run==F.activeRun())) and not entry.split and #recentRows<3 then
+                if (inPeriod or (period=="session" and run==F.activeRun())) and not entry.split and not entry.blank and #recentRows<3 then
                     recentRows[#recentRows+1]=entry
                 end
-                if inPeriod and not entry.split then
+                if inPeriod and not entry.split and not entry.blank then
                     if not entry.legacy and run.exited and (period~="session" or began) then
                         eligible[#eligible+1]=entry
                         if bucket then
@@ -1125,52 +1140,41 @@ function ForeverQOLBuildFarmingPage(page, card, text, action, selector, switch, 
                     not entry.legacy and F.cash(F.estimate(entry.owner,run)) or "--"}
             end,reset)
         elseif tab == "Dungeon Gold" then
+            local all,t=earnings(collect(playedCharacter() or "",0,false),goldScope)
+            local cards={}
+            for _,s in ipairs(all) do
+                if longest==0 or (s.length and s.length<=longest*60) then cards[#cards+1]=s end
+            end
+            local function winner(tile,key,show)
+                local s=bestOf(cards,key)
+                tile(s and show(s[key]) or "--",s and s.name or "No runs yet")
+            end
+            winner(hourTile,"rate",coins)
+            winner(runTile,"average",coins)
+            winner(shortTile,"length",minutes)
+            averageTile(coins(t.rate),"across "..plural(t.count,"run"))
+            goldEmpty:SetShown(#cards==0)
+            goldHint:SetText("Profit = coin + vendor value of loot - repairs.   * Some loot has no price yet."
+                ..(t.mixed>0 and ("   Left out: %s with mixed or unknown wings."):format(plural(t.mixed,"run")) or ""))
+            paintGold(ranked(cards,sortKey),reset)
+        elseif tab == "Dungeon Performance" then
             local entries={}
             for _,entry in ipairs(collect(character,days,false)) do
-                if inGoldDungeon(entry.run) then entries[#entries+1]=entry end
+                if scope=="all" or counted(entry,scope) then entries[#entries+1]=entry end
             end
-            local cards,t=earnings(entries,sortKey,scope)
-            averageTile(coins(t.count>0 and t.profit/t.count)..(t.missing>0 and " *" or ""),"across "..plural(t.count,"run"))
-            hourTile(coins(F.rate(t.timed,t.seconds)),("%dh %02dm inside"):format(math.floor(t.seconds/3600),math.floor(t.seconds/60)%60))
-            totalTile(coins(t.count>0 and t.profit),coins(t.raw).." looted as coin")
-            runsTile(tostring(t.count),t.clears.." completed")
-            goldEmpty:SetShown(#cards==0)
-            local single=goldDungeon~="" and not goldDungeon:find("^map:") and cards[1]
-            goldRuns:SetShown(single and true or false)
-            goldHint:SetText("Profit = coin + vendor value of loot - repairs.   * Some loot has no price yet.   Click a "
-                ..(single and "run for its loot." or "dungeon for its runs."))
-            if single then
-                paintGold(nil)
-                local runs={}
-                for _,entry in ipairs(entries) do
+            local filtered={}
+            local profit,coin=0,0
+            for _,entry in ipairs(entries) do
+                if (showSplits or not (entry.split or entry.blank)) and (dungeon=="" or runName(entry.run)==dungeon) then
+                    filtered[#filtered+1]=entry
                     if counted(entry,scope) then
-                        local r=entry.run
-                        local profit,unpriced=F.estimate(entry.owner,r)
-                        runs[#runs+1]={owner=entry.owner,run=r,profit=profit,average=profit,unpriced=unpriced,
-                            rate=F.rate(profit,r.seconds or 0),raw=r.raw,recent=r.entered or 0}
+                        profit,coin=profit+F.estimate(entry.owner,entry.run),coin+entry.run.raw
                     end
                 end
-                table.sort(runs,function(a,b)
-                    local x,y=a[sortKey] or -math.huge,b[sortKey] or -math.huge
-                    if x~=y then return x>y end
-                    return a.recent>b.recent
-                end)
-                goldRunsTitle:SetText(("%s   |cffadc4deaverage clear|r %s   |cffadc4debest|r %s"):format(
-                    single.name,duration(single.clearTime),duration(single.best)))
-                paintGoldRuns(runs,function(e)
-                    local r=e.run
-                    return {date("%d %b %Y %H:%M",r.entered or 0),mode(r),tint(r,status(r)),duration(r.seconds),
-                        coins(r.raw),coins(e.rate),coins(e.profit)..(e.unpriced>0 and " *" or "")}
-                end,reset)
-            else paintGold(cards,reset) end
-        elseif tab == "Dungeon Performance" then
-            local entries=collect(character,days,false)
-            local filtered={}
-            for _,entry in ipairs(entries) do
-                if (showSplits or not entry.split) and (dungeon=="" or runName(entry.run)==dungeon) then filtered[#filtered+1]=entry end
             end
-            rows = performance(entries)
-            runsTitle:SetText(("%s  |  %d runs"):format(dungeon=="" and "All dungeons" or dungeon,#filtered))
+            rows = performance(entries,perfSort)
+            runsTitle:SetText(("%s  |  %s  |  %s profit, %s of it coin"):format(dungeon=="" and "All dungeons" or dungeon,
+                plural(#filtered,"run"),coins(profit,true),coins(coin,true)))
             dungeonRuns(filtered,function(entry)
                 local r=entry.run
                 return {date("%d %b %Y %H:%M",r.entered or 0),runName(r) or "Unknown",tint(r,status(r,entry.legacy,entry.split),entry.legacy,entry.split),
@@ -1190,7 +1194,7 @@ function ForeverQOLBuildFarmingPage(page, card, text, action, selector, switch, 
             if not showSplits or dungeon~="" then
                 local filtered={}
                 for _,entry in ipairs(rows) do
-                    if (showSplits or not entry.split) and (dungeon=="" or runName(entry.run)==dungeon) then filtered[#filtered+1]=entry end
+                    if (showSplits or not (entry.split or entry.blank)) and (dungeon=="" or runName(entry.run)==dungeon) then filtered[#filtered+1]=entry end
                 end
                 rows=filtered
             end
