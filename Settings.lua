@@ -63,7 +63,7 @@ local options={
         option("Shift-click whisper",function() return not ForeverQOLDB.compactLFG or ForeverQOLDB.compactLFG.quickWhisperEnabled~=false end,
             function(v) ForeverQOLDB.compactLFG.quickWhisperEnabled=v; ns.updateWhisperLabel() end,"Shift-left-click a group to whisper its leader immediately."),
         option("Spam filter",function() return not ForeverQOLDB.compactLFG or ForeverQOLDB.compactLFG.hideSummons~=false end,function(v) ForeverQOLSetLFGSummonFilter(v) end,"Hide likely adverts and listings you mark as spam. Right-click a listing to mark it."),
-        option("Mark who is at the dungeon",function() return not ForeverQOLDB.compactLFG or ForeverQOLDB.compactLFG.markZone~=false end,function(v) ForeverQOLSetLFGZoneMark(v) end,"Red: the player, or the leader of a group, is in another zone. Green: in the zone of the dungeon, next door or inside."),
+        option("Mark who is at the dungeon",function() return not ForeverQOLDB.compactLFG or ForeverQOLDB.compactLFG.markZone~=false end,function(v) ForeverQOLSetLFGZoneMark(v) end,"Green: at the dungeon or next door, listed first. Red: somewhere else, listed last. Groups go by their leader."),
     },
     ["Maps & Routes"]={
         option("Zone entrance arrows",flag("zoneLinks"),toggle("zoneLinks","ForeverQOLToggleZoneLinks")),

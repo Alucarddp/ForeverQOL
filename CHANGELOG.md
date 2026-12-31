@@ -1,3 +1,8 @@
+# 0.1.420 - Nearby players first
+
+- Group finder: players at the dungeon are at the top of the list and players elsewhere at the bottom. Within each, tanks and healers still come first. Groups are sorted the same way by the place of their leader.
+- Fixed: no marks when you searched for Stratholme (Main Gate) or Stratholme (Service Gate).
+
 # 0.1.419 - Zones next to Zul'Farrak
 
 - Group finder: Un'Goro Crater and Thousand Needles are green for Zul'Farrak, like Tanaris.

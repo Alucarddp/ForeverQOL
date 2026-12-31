@@ -74,18 +74,25 @@ do
         .."Felwood,Feralas,Moonglade,Mulgore,Orgrimmar,Silithus,Stonetalon Mountains,Tanaris,Teldrassil,The Barrens,"
         .."Thousand Needles,Thunder Bluff,Un'Goro Crater,Winterspring,Mount Hyjal,Riverglades,"
         .."Blackrock Mountain,Blackrock Spire,Warsong Gulch,Arathi Basin,Alterac Valley"):gmatch("[^,]+") do known[zone]=true end
-    -- "Stratholme: Living" and "Scarlet Monastery - Library" belong to one building.
-    local function building(name) return name:match("^(.-)%s*:%s") or name:match("^(.-)%s+%-%s") or name end
-    for name,zone in pairs(dungeonZones) do known[name]=true; known[building(name)]=true; known[zone]=true end
+    -- "Stratholme (Main Gate)", "Dire Maul: East" and "Scarlet Monastery - Library"
+    -- are parts of one building.
+    local function building(name)
+        return name:match("^(.-)%s*:%s") or name:match("^(.-)%s+%-%s") or name:match("^(.-)%s*%(") or name
+    end
+    local buildings={}
+    for name,zone in pairs(dungeonZones) do
+        buildings[building(name)]=zone
+        known[name]=true; known[building(name)]=true; known[zone]=true
+    end
+    function near.zone(name) return dungeonZones[name] or buildings[building(name)] end
     local english=GetLocale and (GetLocale()=="enUS" or GetLocale()=="enGB")
     -- true: there, false: somewhere else, nil: cannot tell.
     local function at(name,location)
-        local entry=dungeonZones[name] and name or building(name)
-        local zone=dungeonZones[entry]
+        local zone=near.zone(name)
         if location==name or location==building(name) then return true end
         if not zone then return end
         if location==zone then return true end
-        for _,other in ipairs(also[entry] or {}) do if location==other then return true end end
+        for _,other in ipairs(also[name] or also[building(name)] or {}) do if location==other then return true end end
         if known[location] then return false end
     end
     -- Judged by the dungeons picked in the search, or by everything the
@@ -108,6 +115,7 @@ do
     end
     near.colours={[true]={.35,.90,.45},[false]={1,.30,.27}}
     near.codes={[true]="ff59e673",[false]="ffff5c54"}
+    function near.rank(item) return item.there==true and 1 or item.there==nil and 2 or 3 end
     function near.paint(item,words)
         local code=item.there~=nil and near.codes[item.there]
         return code and ("|c"..code..words.."|r") or words
@@ -626,7 +634,7 @@ local function showRoster(owner,item)
     local roster=item.roster or {}
     local activities={}
     for i,name in ipairs(item.activities or {}) do
-        local zone=dungeonZones[name]
+        local zone=near.zone(name)
         activities[i]=zone and (name.."  ·  "..zone) or name
         local range=item.activityRanges and item.activityRanges[name]
         if range then
@@ -973,15 +981,21 @@ local function sectionRows(items)
         local bucket=item.own and own or item.filterNote and other or item.members>1 and groups or players
         bucket[#bucket+1]=item
     end
-    -- Tanks and healers are the hard ones to find. Keep arrival order within each.
-    for i,item in ipairs(players) do
-        item.arrival=i
-        item.scarce=item.roles.tank and 1 or item.roles.healer and 2 or 3
-    end
-    table.sort(players,function(a,b)
+    -- Whoever is at the dungeon comes first, whoever is elsewhere last. Within that
+    -- tanks and healers, the hard ones to find, and then the order of arrival.
+    local function before(a,b)
+        if a.placeRank~=b.placeRank then return a.placeRank<b.placeRank end
         if a.scarce~=b.scarce then return a.scarce<b.scarce end
         return a.arrival<b.arrival
-    end)
+    end
+    for _,list in ipairs({groups,other,players}) do
+        for i,item in ipairs(list) do
+            item.arrival=i
+            item.placeRank=near.rank(item)
+            item.scarce=list~=players and 0 or item.roles.tank and 1 or item.roles.healer and 2 or 3
+        end
+        table.sort(list,before)
+    end
     local output={}
     for _,section in ipairs({{own,"Your listing"},{groups,"Groups"},{other,"Other UBRS groups - outside filters"},{players,"Players"}}) do
         if #section[1]>0 then
@@ -1282,12 +1296,12 @@ refresh=function()
     end
     showCount(#items,total,hidden)
     listed={}
+    local picked=LFGBrowseFrame.ActivityDropdown.selectedValues
+    for _,item in ipairs(items) do item.there=near.judge(item,picked) end
     displayRows=sectionRows(items)
     local offset=0
     local diary=ns.CompactDiaryIndex()
-    local picked=LFGBrowseFrame.ActivityDropdown.selectedValues
     for _,item in ipairs(displayRows) do
-        if not item.header then item.there=near.judge(item,picked) end
         item.diary=ns.CompactDiaryDetails(diary,item)
         if not item.header and not item.preview then item.preview=listingPreview(item) end
         local length=item.preview and #item.preview+(item.there~=nil and #item.location+5 or 0) or 0
