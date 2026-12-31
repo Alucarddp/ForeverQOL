@@ -236,7 +236,35 @@ function T.dead(id,b)
         if r.uid~=killedRun then killedRun,killed,seen=r.uid,{},{} end
         for _,kill in pairs(r.bosses or {}) do if text(kill.name) and same(kill.name,b.name) then return true end end
     end
-    return killed[b.key]==true
+    return killed[b.key]==true or r and r.map==id and type(r.found)=="table" and r.found[b.key]==true or false
+end
+-- Some bosses, such as Solakar Flamewreath, die without the game saying so. Then the
+-- body tells, as long as someone in the group still has it targeted.
+local watch={"target","mouseover","focus"}
+for i=1,4 do watch[#watch+1]="party"..i.."target" end
+for i=1,15 do watch[#watch+1]="raid"..i.."target" end
+local watchAt=0
+local function bodies(id)
+    local now=GetTime()
+    if now<watchAt then return end
+    watchAt=now+.4
+    for _,unit in ipairs(watch) do
+        if read(UnitIsDead,unit)==true then
+            local who,guid=text(read(UnitName,unit)),text(read(UnitGUID,unit))
+            local npc=guid and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "")
+            for _,b in ipairs((npc or who) and T.list(id) or {}) do
+                -- By its creature ID where there is one: a player can carry any name.
+                local it=b.npc and npc and npc==b.npc or not guid and who and norm(who)==norm(b.name)
+                if it and not T.dead(id,b) then
+                    killed[b.key]=true
+                    -- In the run itself, so a reload does not forget it.
+                    local r=run()
+                    if r and r.map==id then r.found=type(r.found)=="table" and r.found or {};r.found[b.key]=true end
+                    T.dirty,T.replan=true,T.on
+                end
+            end
+        end
+    end
 end
 local map,mapID,mapSize,mapLive,mapAt,mapBuilt
 -- Joining all recordings takes longer than the game allows in one go, above all
@@ -683,6 +711,7 @@ function T.tick(f,why,now,face)
     end
     T.lastFix=f
     visit(id,f)
+    bodies(id)
     if T.replan or (not guide and (not planned or now-planned>2)) then plan(id,f,now) end
     if not T.on then return end
     if not guide or not target then
@@ -790,13 +819,22 @@ local function macro(b)
     if skull() then line="/cleartarget [nocombat]\n"..line.."\n/tm [nocombat,harm,nodead] !8" end
     return line
 end
+local function button(parent,label,wide)
+    local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
+    if ForeverQOLStyleButton then ForeverQOLStyleButton(b) end
+    b:SetSize(wide,22);b:SetText(label)
+    -- The shared style leaves a margin that is too wide for a single letter.
+    local caption=wide<30 and b:GetFontString()
+    if caption then caption:ClearAllPoints();caption:SetPoint("CENTER");caption:SetWidth(wide) end
+    return b
+end
 -- Which run it is -----------------------------------------------------------
 -- Both halves of Blackrock Spire start at the same door, so nothing there tells them
 -- apart. Ask once per run, and lead the arrow and file the recording accordingly.
 local runs={[229]={
-    {key="lbrs",wing="lbrs",short="LBRS",name="Lower Blackrock Spire",last="Overlord Wyrmthalak",note="Highlord Omokk to Overlord Wyrmthalak"},
-    {key="ubrs",wing="ubrs",short="UBRS",name="Upper Blackrock Spire",last="General Drakkisath",note="Full clear"},
-    {key="skip",wing="ubrs",short="UBRS skip run",name="Upper Blackrock Spire: skip run",last="General Drakkisath",skip=true,note="The jump needs Aspect of the Pack."}}}
+    {key="lbrs",wing="lbrs",short="LBRS",last="Overlord Wyrmthalak",tip="From Highlord Omokk to Overlord Wyrmthalak."},
+    {key="ubrs",wing="ubrs",short="UBRS",last="General Drakkisath",tip="The full clear, from Pyroguard Emberseer to General Drakkisath."},
+    {key="skip",wing="ubrs",short="UBRS skip run",last="General Drakkisath",skip=true,tip="Pyroguard Emberseer, Solakar Flamewreath, then a jump onto the ledge below General Drakkisath. Nobody makes that jump without Aspect of the Pack."}}}
 function T.choice(id)
     local c=ForeverQOLDB and ForeverQOLDB.runChoice
     if type(c)~="table" or c.map~=id then return end
@@ -825,56 +863,72 @@ local function hunter()
     return false
 end
 local function buildAsk()
+    -- The same frame as the boss screen, and as small.
     ask=CreateFrame("Frame","ForeverQOLRunChoice",UIParent,"BackdropTemplate")
-    ForeverQOLStylePanel(ask)
-    ask:SetSize(330,238);ask:SetPoint("TOP",UIParent,"TOP",0,-170)
+    ask:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
+        tile=true,tileSize=16,edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
+    ask:SetSize(196,140)
     ask:SetFrameStrata("DIALOG");ask:EnableMouse(true);ask:SetClampedToScreen(true)
     ask:SetMovable(true);ask:RegisterForDrag("LeftButton")
-    ask:SetScript("OnDragStart",ask.StartMoving);ask:SetScript("OnDragStop",ask.StopMovingOrSizing)
-    local band=ask:CreateTexture(nil,"BACKGROUND",nil,1)
-    band:SetPoint("TOPLEFT",1,-1);band:SetPoint("TOPRIGHT",-1,-1);band:SetHeight(32);ForeverQOLBlueBand(band)
-    local title=font(ask,15,.91,.95,1);title:SetPoint("TOPLEFT",14,-9);title:SetText("Which run is this?")
+    ask:SetScript("OnDragStart",ask.StartMoving)
+    ask:SetScript("OnDragStop",function(self)
+        self:StopMovingOrSizing()
+        local x,y,s=self:GetLeft(),self:GetTop(),self:GetScale()
+        if x and y then ForeverQOLDB.runChoiceAt={x=x*s,y=y*s} end
+    end)
+    local title=font(ask,12,1,.82,0);title:SetPoint("TOPLEFT",PAD,-8);title:SetText("Which run is this?")
+    local x=CreateFrame("Button",nil,ask,"UIPanelCloseButton");x:SetSize(18,18);x:SetPoint("TOPRIGHT",-4,-4)
+    x:SetScript("OnClick",function() ask.open=nil;ask:Hide() end)
     ask.rows={}
     for i=1,3 do
-        local b=CreateFrame("Button",nil,ask,"UIPanelButtonTemplate")
-        ForeverQOLStyleButton(b);b:SetSize(302,26);b:SetPoint("TOPLEFT",14,-44-(i-1)*50)
-        b.note=font(ask,11,.72,.80,.90);b.note:SetPoint("TOPLEFT",b,"BOTTOMLEFT",3,-4)
-        b.note:SetWidth(298);b.note:SetJustifyH("LEFT")
+        local b=button(ask,"",196-PAD*2)
+        b:SetHeight(20);b:SetPoint("TOPLEFT",PAD,-28-(i-1)*24)
         b:SetScript("OnClick",function(self)
             local id=ns.RouteBook.here()
-            if ask.map~=id then ask:Hide();return end
             ask.open=nil;ask:Hide()
-            T.choose(id,self.key)
-            P.refresh();P.say(T.choice(id).short.." it is",.4,1,.5)
+            if ask.map~=id then return end
+            T.choose(id,self.option.key)
+            P.refresh();P.say(self.option.short.." it is",.4,1,.5)
         end)
+        b:SetScript("OnEnter",function(self)
+            GameTooltip:SetOwner(self,"ANCHOR_RIGHT");GameTooltip:SetText(self.option.short,1,.82,.25)
+            GameTooltip:AddLine(self.option.tip,1,1,1,true);GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave",function() GameTooltip:Hide() end)
         ask.rows[i]=b
     end
-    local never=CreateFrame("Button",nil,ask,"UIPanelButtonTemplate")
-    ForeverQOLStyleButton(never);never:SetSize(140,24);never:SetPoint("BOTTOMLEFT",14,12);never:SetText("Do not ask again")
+    ask.note=font(ask,10);ask.note:SetPoint("TOPLEFT",PAD,-101)
+    local never=CreateFrame("Button",nil,ask);never:SetSize(100,14);never:SetPoint("BOTTOMLEFT",PAD,8)
+    never.text=font(never,10,.62,.68,.76);never.text:SetPoint("LEFT");never.text:SetText("Do not ask again")
+    never:SetScript("OnEnter",function(self) self.text:SetTextColor(1,1,1) end)
+    never:SetScript("OnLeave",function(self) self.text:SetTextColor(.62,.68,.76) end)
     never:SetScript("OnClick",function()
         ForeverQOLDB.askRun=false;ask.open=nil;ask:Hide()
-        print("FQ Routes - Blackrock Spire is no longer asked for. /fqroute run opens the question, the cog of the boss screen switches it back on.")
+        print("FQ Routes - LBRS or UBRS is no longer asked. /fqroute run opens the question, the cog of the boss screen switches it back on.")
     end)
-    local later=CreateFrame("Button",nil,ask,"UIPanelButtonTemplate")
-    ForeverQOLStyleButton(later);later:SetSize(90,24);later:SetPoint("BOTTOMRIGHT",-14,12);later:SetText("Not now")
-    later:SetScript("OnClick",function() ask.open=nil;ask:Hide() end)
-    local tick=1
+    ask.never=never
+    local tick=0
+    function ask.update()
+        if ask.map~=ns.RouteBook.here() then ask.open=nil;ask:Hide();return end
+        local have=hunter()
+        ask.note:SetText(have and "Hunter in your group" or "Skip run: no Hunter in your group")
+        ask.note:SetTextColor(have and .45 or 1,have and 1 or .60,have and .55 or .45)
+    end
     ask:SetScript("OnUpdate",function(_,dt)
         tick=tick+dt
-        if tick<1 then return end
-        tick=0
-        if ask.map~=ns.RouteBook.here() then ask.open=nil;ask:Hide();return end
-        for i,o in ipairs(runs[ask.map]) do
-            local b=ask.rows[i]
-            if o.skip then
-                local s=skipLine(ask.map)
-                local have=hunter()
-                b.note:SetText((have and "Hunter in your group. " or "No Hunter in your group. ").."The jump needs "..s.need..".")
-                b.note:SetTextColor(have and .45 or 1,have and 1 or .60,have and .55 or .45)
-            end
-        end
+        if tick>=1 then tick=0;ask.update() end
     end)
+    ask:SetScript("OnHide",function() GameTooltip:Hide() end)
     ask:Hide()
+end
+-- Size, background and place, taken from the boss screen.
+local function dressAsk()
+    local v,s,at=P.shade(),P.size(),ForeverQOLDB.runChoiceAt
+    ask:SetBackdropColor(.03,.03,.035,v)
+    ask:SetBackdropBorderColor(.62,.58,.50,v==0 and 0 or .3+.7*v)
+    ask:SetScale(s);ask:ClearAllPoints()
+    if type(at)=="table" and type(at.x)=="number" and type(at.y)=="number" then ask:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",at.x/s,at.y/s)
+    else ask:SetPoint("TOP",UIParent,"TOP",0,-170/s) end
 end
 -- Opens the question. By hand it always opens, else only where it is wanted.
 function T.ask(force)
@@ -886,9 +940,10 @@ function T.ask(force)
     ask.map,ask.open=id,true
     for i,b in ipairs(ask.rows) do
         local o=list[i]
-        b.key=o and o.key;b:SetShown(o~=nil);b.note:SetShown(o~=nil)
-        if o then b:SetText(o.name);b.note:SetText(o.note or "") end
+        b.option=o;b:SetShown(o~=nil)
+        if o then b:SetText(o.short) end
     end
+    dressAsk();ask.update()
     -- Never in the way of a fight. It comes back after that.
     ask:SetShown(force or not InCombatLockdown())
     return true
@@ -1032,15 +1087,6 @@ local function initials(name)
     local out=""
     for w in name:gmatch("%a[%a']*") do if w~="the" and w~="The" and w~="of" and #out<2 then out=out..w:sub(1,1) end end
     return out
-end
-local function button(parent,label,wide)
-    local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
-    if ForeverQOLStyleButton then ForeverQOLStyleButton(b) end
-    b:SetSize(wide,22);b:SetText(label)
-    -- The shared style leaves a margin that is too wide for a single letter.
-    local caption=wide<30 and b:GetFontString()
-    if caption then caption:ClearAllPoints();caption:SetPoint("CENTER");caption:SetWidth(wide) end
-    return b
 end
 -- How much of the game shows through behind the text, 0 to 1.
 local function opacity()
@@ -1302,6 +1348,7 @@ P.shade=opacity
 function P.opacity(v)
     ForeverQOLDB.bossPanelOpacity=max(0,min(1,v))
     if frame then look() end
+    if ask then dressAsk() end
 end
 function P.resize(v)
     local old=type(ForeverQOLDB.bossPanelScale)=="number" and ForeverQOLDB.bossPanelScale or 1
@@ -1310,6 +1357,7 @@ function P.resize(v)
     local at=ForeverQOLDB.bossPanelAt
     if type(at)=="table" and at.x and at.y then at.x,at.y=at.x*old/v,at.y*old/v end
     if frame then P.place() end
+    if ask then dressAsk() end
     if ns.BossLoot then ns.BossLoot.look() end
 end
 local function clock(s)
@@ -1335,7 +1383,7 @@ function P.refresh()
         P.list,P.listID=all,id
     end
     list=P.list
-    if not sample then T.located(id,{key=""}) end
+    if not sample then T.located(id,{key=""});bodies(id) end
     T.dirty,P.stale=nil,nil
     local chosen=not sample and T.choice(id)
     titleText:SetText(chosen and chosen.short or ns.RouteBook.name(id))

@@ -1,3 +1,11 @@
+# 0.1.416 - Smaller question at the door
+
+- "Which run is this?" looks like the boss screen now and is about half as big. It follows the size and background of the boss screen and stays where you drag it.
+- The answers are simply LBRS, UBRS and UBRS skip run.
+- Fixed: the line about the Hunter was cut off.
+- Solakar Flamewreath is on the UBRS route and on the UBRS skip run, right before the jump.
+- Bosses that die without the game announcing it, such as Solakar, are now ticked off when someone in your group has the body targeted.
+
 # 0.1.415 - Which run is this?
 
 - Blackrock Spire asks when you walk in: lower half, upper half, or the skip run of the upper half. The boss screen, the arrow and the recording follow your answer. For the skip run it says whether there is a Hunter in your group.
