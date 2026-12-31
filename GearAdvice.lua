@@ -1076,6 +1076,7 @@ local function advice(tooltip, data)
     local title,mode,role=G.title()
     if not title or not public(data) or type(data)~="table" then return end
     if tooltip.IsForbidden and tooltip:IsForbidden() then return end
+    if ForeverQOLHiddenTooltip(tooltip) then return end
     if not tooltip.AddLine or not C_Item or not C_Item.GetItemInfoInstant then return end
     local link = data.hyperlink
     if not public(link) then return end

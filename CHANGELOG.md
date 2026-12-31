@@ -1,3 +1,8 @@
+# 0.1.442 - Easier error copying
+
+- Error window: Copy All is now called Select all, since only Ctrl+C can copy. A click in the text selects everything again instead of losing the selection.
+- Our item score and item counts are no longer added to hidden tooltips that other addons use to read items, such as GearScore (Forever). That saves time and helps against its "script ran too long" error.
+
 # 0.1.441 - Open the boss screen again
 
 - Closed the boss screen? Shift + right-click the loot rolls dice in a dungeon to open or close it, or use the new button on the Dungeons page of the settings.

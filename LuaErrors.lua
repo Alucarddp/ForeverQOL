@@ -117,6 +117,7 @@ scroll:SetScrollChild(body)
 local previousButton, nextButton
 -- The report of all errors is shown in this same window, already selected.
 local whole=false
+local SELECTED="Everything is selected - now press Ctrl+C to copy it"
 local function render()
     whole=false
     if previousButton then previousButton:SetText("Previous") end
@@ -165,7 +166,7 @@ local function copyAll()
         reportText = C_StringUtil.EscapeDecimalNonPrintables(reportText)
     end
     whole=true
-    viewer.TitleText:SetText("All errors are selected - press Ctrl+C, then paste them into the chat")
+    viewer.TitleText:SetText(SELECTED)
     body:SetText(reportText)
     previousButton:SetText("Back"); previousButton:SetEnabled(true)
     nextButton:SetEnabled(false)
@@ -182,7 +183,24 @@ body:SetScript("OnKeyDown", function(_, key)
         if whole then viewer.TitleText:SetText("Copied - paste it into the chat with Ctrl+V") end
     end)
 end)
-control("Copy All", 332, copyAll)
+-- A click in the report would drop the selection, and Ctrl+C would copy nothing.
+local function selectAgain()
+    if not whole then return end
+    body:SetFocus(); body:HighlightText(0, -1)
+    viewer.TitleText:SetText(SELECTED)
+end
+body:SetScript("OnMouseUp", selectAgain)
+body:SetScript("OnEditFocusLost", function()
+    if whole then viewer.TitleText:SetText("Click the text, then press Ctrl+C to copy it") end
+end)
+local selectButton = control("Select all", 332, copyAll)
+selectButton:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Select all errors", 1, .82, .25)
+    GameTooltip:AddLine("Then press Ctrl+C. The game does not let an addon copy by itself.", 1, 1, 1, true)
+    GameTooltip:Show()
+end)
+selectButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
 control("Report bug", 438, function() if ForeverQOLOpenBugReport then ForeverQOLOpenBugReport() end end)
 local function capture(message, stack, locals, context)
     if issecretvalue and (issecretvalue(message) or issecretvalue(stack) or issecretvalue(locals)) then return end
