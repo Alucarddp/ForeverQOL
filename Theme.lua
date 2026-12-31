@@ -512,3 +512,132 @@ function ForeverQOLMenu(owner,fill,clear)
     show(1,root,nil,clear)
     opened=owner
 end
+
+-- The look of the boss screen for another window of ours: see-through background,
+-- a title, a cog with a menu, a corner that sizes it, and it stays where you put it.
+-- key: the start of its names in ForeverQOLDB. o.shade: background when none is set.
+-- o.menu(root) adds its own entries above the look. o.changed() runs after locking.
+function ForeverQOLFloat(frame,key,title,o)
+    local F={}
+    local function saved(name,low,high,standard)
+        local v=ForeverQOLDB[key..name]
+        return type(v)=="number" and math.max(low,math.min(high,v)) or standard
+    end
+    local function changed() if o.changed then o.changed() end end
+    function F.shade() return saved("Opacity",0,1,o.shade and o.shade() or .5) end
+    function F.size() return saved("Scale",.6,1.6,1) end
+    local function still() return ForeverQOLDB[key.."Locked"]==true end
+    function F.look()
+        local v=F.shade()
+        frame:SetBackdropColor(.03,.03,.035,v)
+        frame:SetBackdropBorderColor(.62,.58,.50,v==0 and 0 or .3+.7*v)
+        F.grip:SetShown(not still())
+    end
+    -- Top left corner in units of the whole screen, whatever the size of the window.
+    local function corner()
+        local x,y=number(frame:GetLeft()),number(frame:GetTop())
+        if x and y then return x*F.size(),y*F.size() end
+    end
+    local function keep()
+        local x,y=corner()
+        if x then ForeverQOLDB[key.."At"]={x=x,y=y} end
+    end
+    function F.place()
+        local at,s=ForeverQOLDB[key.."At"],F.size()
+        frame:SetScale(s); frame:ClearAllPoints()
+        if type(at)=="table" and type(at.x)=="number" and type(at.y)=="number" then frame:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",at.x/s,at.y/s)
+        else frame:SetPoint("CENTER") end
+    end
+    function F.resize(v)
+        keep(); ForeverQOLDB[key.."Scale"]=math.max(.6,math.min(1.6,v)); F.place()
+    end
+    -- Another width or height grows to the right and down.
+    function F.fit(width,height)
+        if math.abs(frame:GetWidth()-width)<1 and math.abs(frame:GetHeight()-height)<1 then return end
+        local x,y=corner()
+        local s=F.size()
+        if x and not F.moving then frame:ClearAllPoints(); frame:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",x/s,y/s) end
+        frame:SetSize(width,height)
+    end
+    frame:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
+        tile=true,tileSize=16,edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
+    frame:SetMovable(true); frame:SetClampedToScreen(true); frame:EnableMouse(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart",function(self) if not still() then F.moving=true; self:StartMoving() end end)
+    frame:SetScript("OnDragStop",function(self)
+        if not F.moving then return end
+        F.moving=nil; self:StopMovingOrSizing(); keep(); F.place()
+    end)
+    local name=frame:CreateFontString(nil,"OVERLAY","GameFontNormal")
+    name:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",12,""); name:SetTextColor(1,.82,0)
+    name:SetShadowOffset(1,-1); name:SetShadowColor(0,0,0,1); name:SetWordWrap(false)
+    name:SetPoint("TOPLEFT",9,-8); name:SetText(title)
+    local x=CreateFrame("Button",nil,frame,"UIPanelCloseButton"); x:SetSize(18,18); x:SetPoint("TOPRIGHT",-4,-4)
+    x:SetScript("OnClick",function() frame:Hide() end)
+    local cog=CreateFrame("Button",nil,frame); cog:SetSize(13,13); cog:SetPoint("RIGHT",x,"LEFT",-4,0); F.cog=cog
+    cog:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
+    cog:SetHighlightTexture("Interface\\Buttons\\UI-OptionsButton","ADD")
+    cog:SetScript("OnEnter",function(self) GameTooltip:SetOwner(self,"ANCHOR_RIGHT"); GameTooltip:SetText(o.hint or "Background and size",1,.82,0); GameTooltip:Show() end)
+    cog:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    cog:SetScript("OnClick",function(self)
+        -- Beside the window, so that every change can be seen.
+        local left,top=corner()
+        local space
+        if left then
+            local w,full=frame:GetWidth(),UIParent:GetWidth()
+            space={left=left,right=left+w*F.size(),top=top,farLeft=math.max(0,math.min(left,full-w*1.6)),farRight=math.min(full,left+w*1.6)}
+        end
+        ForeverQOLMenu(self,function(_,root)
+            if o.menu then o.menu(root) end
+            root:CreateTitle("Look")
+            root:CreateSlider("Background",0,100,function() return math.floor(F.shade()*100+.5) end,function(v) ForeverQOLDB[key.."Opacity"]=v/100; F.look() end)
+            root:CreateSlider("Size",60,160,function() return math.floor(F.size()*100+.5) end,function(v) F.resize(v/100) end)
+            root:CreateCheckbox("Lock place and size",still,function() ForeverQOLDB[key.."Locked"]=not still() or nil; F.look(); changed() end)
+            root:CreateDivider()
+            root:CreateButton("Standard look and place",function()
+                for _,part in ipairs({"Opacity","Scale","Locked","At"}) do ForeverQOLDB[key..part]=nil end
+                F.look(); F.place(); changed()
+            end)
+        end,space)
+    end)
+    -- The corner follows the mouse along the diagonal of the window.
+    local grip=CreateFrame("Button",nil,frame); F.grip=grip
+    grip:SetSize(15,15); grip:SetPoint("BOTTOMRIGHT",-3,3); grip:SetFrameLevel(frame:GetFrameLevel()+10)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    local from
+    local function where()
+        local px,py=GetCursorPosition()
+        local s=UIParent:GetEffectiveScale()
+        return px/s,py/s
+    end
+    local function sized()
+        GameTooltip:SetOwner(grip,"ANCHOR_RIGHT"); GameTooltip:SetText(("Size %d%%"):format(math.floor(F.size()*100+.5)),1,.82,.25)
+        GameTooltip:AddLine("Drag to make this window larger or smaller.",1,1,1,true); GameTooltip:Show()
+    end
+    local function letGo()
+        if not from then return end
+        from=nil; grip:SetScript("OnUpdate",nil)
+        if not grip:IsMouseOver() then GameTooltip:Hide() end
+    end
+    local function follow()
+        if not IsMouseButtonDown("LeftButton") then letGo(); return end
+        local px,py=where()
+        local v=from.size*(1+((px-from.x)*from.w+(from.y-py)*from.h)/(from.w*from.w+from.h*from.h))
+        v=math.max(60,math.min(160,math.floor(v*100+.5)))/100
+        if math.abs(v-F.size())<.005 then return end
+        F.resize(v); sized()
+    end
+    grip:SetScript("OnMouseDown",function(_,mouse)
+        if mouse~="LeftButton" or still() then return end
+        local px,py=where()
+        local s=F.size()
+        from={x=px,y=py,size=s,w=frame:GetWidth()*s,h=frame:GetHeight()*s}
+        grip:SetScript("OnUpdate",follow)
+    end)
+    grip:SetScript("OnMouseUp",letGo); grip:SetScript("OnHide",letGo)
+    grip:SetScript("OnEnter",sized); grip:SetScript("OnLeave",function() if not from then GameTooltip:Hide() end end)
+    F.look(); F.place()
+    return F
+end

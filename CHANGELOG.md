@@ -1,3 +1,9 @@
+# 0.1.435 - Buff assignments look like the boss screen
+
+- The buff assignments window has the same see-through look as the boss screen, with a cog for the style, background, size and lock. Drag the bottom right corner to size it.
+- It remembers where you put it.
+- By blessing style: no more empty space around the icons. The names of the blessings can be hidden.
+
 # 0.1.434 - Two lines for a full blessing
 
 - By blessing style: a blessing with more than five classes now uses two lines.

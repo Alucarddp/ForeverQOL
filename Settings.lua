@@ -485,7 +485,7 @@ local function assignments(parent,page,y,compact)
         local stripe=c:CreateTexture(nil,"BACKGROUND",nil,2)
         stripe:SetPoint("TOPLEFT",10,-startY-(i-1)*stepY+1)
         stripe:SetSize(compact and 313 or 426,stepY)
-        stripe:SetColorTexture(.23,.37,.53,.18)
+        if compact then stripe:SetColorTexture(1,1,1,.06) else stripe:SetColorTexture(.23,.37,.53,.18) end
     end
     -- Specs that want another blessing than the rest of their class.
     if class=="PALADIN" then
@@ -548,7 +548,7 @@ local function byBlessing(parent,page,resize)
         {"SHAMAN","Shaman"},{"MAGE","Mage"},{"WARLOCK","Warlock"},{"DRUID","Druid"},
         {"PALADIN","Holy Paladin","Spell_Holy_HolyBolt"},{"PRIEST","Shadow Priest","Spell_Shadow_Shadowform"},
         {"SHAMAN","Shaman DPS","Spell_Nature_LightningShield"},{"DRUID","Druid DPS: Feral, Balance","Ability_Druid_CatForm"}}
-    local SIZE,GAP,LEFT,PER=26,4,104,5
+    local SIZE,GAP,PER=26,4,5
     local order={"might","wisdom","kings","off","auto"}
     -- The blessing someone ends up with, and whether that was chosen for them.
     local function value(tile)
@@ -613,7 +613,8 @@ local function byBlessing(parent,page,resize)
     local function follow()
         if combat() then drop(true); return end
         local x,y=GetCursorPosition()
-        local s=UIParent:GetEffectiveScale()
+        ghost:SetScale(parent:GetEffectiveScale()/UIParent:GetEffectiveScale())
+        local s=ghost:GetEffectiveScale()
         ghost:ClearAllPoints(); ghost:SetPoint("CENTER",UIParent,"BOTTOMLEFT",x/s,y/s)
         local line=under()
         for _,l in ipairs(lines) do l.glow:SetShown(l==line) end
@@ -632,12 +633,12 @@ local function byBlessing(parent,page,resize)
     end
     parent:SetScript("OnHide",function() drop(true) end)
     for _,line in ipairs(lines) do
-        line.back=parent:CreateTexture(nil,"BACKGROUND",nil,2); line.back:SetColorTexture(.23,.37,.53,.18)
-        line.glow=parent:CreateTexture(nil,"BACKGROUND",nil,3); line.glow:SetColorTexture(.45,.82,1,.25); line.glow:Hide()
+        line.back=parent:CreateTexture(nil,"BACKGROUND",nil,2); line.back:SetColorTexture(1,1,1,.06)
+        line.glow=parent:CreateTexture(nil,"BACKGROUND",nil,3); line.glow:SetColorTexture(1,.82,.25,.28); line.glow:Hide()
         line.icon=parent:CreateTexture(nil,"ARTWORK"); line.icon:SetSize(20,20)
         if line[3] then line.icon:SetTexture("Interface\\Icons\\"..line[3]); line.icon:SetTexCoord(.07,.93,.07,.93)
         else line.icon:SetTexture("Interface\\FriendsFrame\\StatusIcon-DnD") end
-        line.name=text(parent,line[2],42,0,60,"GameFontHighlightSmall"); line.name:SetWordWrap(false)
+        line.name=text(parent,line[2],35,0,60,"GameFontHighlightSmall"); line.name:SetWordWrap(false); line.name:SetShadowOffset(1,-1); line.name:SetShadowColor(0,0,0,1)
     end
     for i,tile in ipairs(tiles) do
         tile.class,tile.spec=tile[1],tile[3]~=nil
@@ -664,8 +665,6 @@ local function byBlessing(parent,page,resize)
         b:SetScript("OnEnter",function() if not held then tooltip() end end); b:SetScript("OnLeave",function() GameTooltip:Hide() end)
         b:SetScript("OnHide",function() GameTooltip:Hide() end)
     end
-    local legend=text(parent,"Drag, or click for next.   Right-click: back.",16,0,308,"GameFontHighlightSmall")
-    legend:SetTextColor(.72,.81,.92)
     page.updates[#page.updates+1]=function()
         if not parent:IsShown() then return end
         local members={}
@@ -675,88 +674,80 @@ local function byBlessing(parent,page,resize)
             table.insert(members[mode],tile)
             tile.button:SetEnabled(not combat()); tile.button:SetAlpha(combat() and .45 or tile==held and .3 or 1)
         end
-        local y,shown=-38,0
+        -- No wider than five icons need.
+        local names=ForeverQOLDB.assignmentNames~=false
+        local left=names and 94 or 36
+        local width=left+PER*(SIZE+GAP)-GAP+9
+        local y,shown,full=-27,0,false
         for i,line in ipairs(lines) do
             local list=members[line[1]] or {}
             -- Skip and Auto only when somebody is in them.
             local on=i<=3 or #list>0 or held~=nil and (i==4 or not held.spec)
             line.on=on
-            line.icon:SetShown(on); line.name:SetShown(on)
+            line.icon:SetShown(on); line.name:SetShown(on and names)
             if on then
                 shown=shown+1
                 local rows=math.max(1,math.ceil(#list/PER))
                 -- More than fit on one line are spread evenly: 7 become 4 and 3.
                 local per=math.max(1,math.ceil(#list/rows))
                 local high=rows*(SIZE+GAP)+GAP
+                full=#list-(rows-1)*per==PER
                 line.top,line.high=y,high
-                line.glow:ClearAllPoints(); line.glow:SetPoint("TOPLEFT",10,y); line.glow:SetSize(313,high)
-                line.back:ClearAllPoints(); line.back:SetPoint("TOPLEFT",10,y); line.back:SetSize(313,high)
-                line.icon:ClearAllPoints(); line.icon:SetPoint("TOPLEFT",16,y-(high-20)/2)
-                line.name:ClearAllPoints(); line.name:SetPoint("TOPLEFT",42,y-(high-12)/2)
+                line.glow:ClearAllPoints(); line.glow:SetPoint("TOPLEFT",5,y); line.glow:SetSize(width-10,high)
+                line.back:ClearAllPoints(); line.back:SetPoint("TOPLEFT",5,y); line.back:SetSize(width-10,high)
+                line.icon:ClearAllPoints(); line.icon:SetPoint("TOPLEFT",9,y-(high-20)/2)
+                line.name:ClearAllPoints(); line.name:SetPoint("TOPLEFT",35,y-(high-12)/2)
                 for n,tile in ipairs(list) do
                     tile.button:ClearAllPoints()
-                    tile.button:SetPoint("TOPLEFT",LEFT+(n-1)%per*(SIZE+GAP),y-GAP-math.floor((n-1)/per)*(SIZE+GAP))
+                    tile.button:SetPoint("TOPLEFT",left+(n-1)%per*(SIZE+GAP),y-GAP-math.floor((n-1)/per)*(SIZE+GAP))
                 end
                 y=y-high
             end
             line.back:SetShown(on and shown%2==1)
         end
-        legend:ClearAllPoints(); legend:SetPoint("TOPLEFT",16,y-7)
-        resize(-y+28)
+        -- Room at the bottom when a full line would sit under the corner that sizes it.
+        resize(width,-y+(full and not ForeverQOLDB.assignmentLocked and 14 or 6))
     end
 end
 function ForeverQOLOpenMiniAssignments()
     if not mini then
         mini=CreateFrame("Frame","ForeverQOLMiniAssignments",UIParent,"BackdropTemplate")
         mini:SetSize(333,ForeverQOLBuffClass()=="PALADIN" and 478 or 358)
-        mini:SetPoint("CENTER")
         mini:SetFrameStrata("DIALOG")
-        mini:SetClampedToScreen(true)
-        mini:EnableMouse(true)
-        mini:SetMovable(true)
-        mini:RegisterForDrag("LeftButton")
-        mini:SetScript("OnDragStart",mini.StartMoving)
-        mini:SetScript("OnDragStop",mini.StopMovingOrSizing)
-        ForeverQOLStylePanel(mini)
-        text(mini,"Buff assignments",14,-12,190,"GameFontNormal"):SetWordWrap(false)
-        local close=CreateFrame("Button",nil,mini,"UIPanelCloseButton")
-        close:SetPoint("TOPRIGHT")
-        close:SetScript("OnClick",function() mini:Hide() end)
         miniPage={updates={},buttons={}}
-        local full=mini:GetHeight()
-        -- The top left corner stays where it is when the height changes.
-        local function resize(height)
-            if math.abs(mini:GetHeight()-height)<1 then return end
-            local x,y=mini:GetLeft(),mini:GetTop()
-            if x and y then mini:ClearAllPoints(); mini:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",x,y) end
-            mini:SetHeight(height)
+        local paladin=ForeverQOLBuffClass()=="PALADIN"
+        local grid,sorted,window
+        local wide,full=mini:GetWidth(),mini:GetHeight()-8
+        local function sort() return paladin and ForeverQOLDB.assignmentStyle=="blessing" end
+        local function apply()
+            grid:SetShown(not sort())
+            if sorted then sorted:SetShown(sort()) end
+            if not sort() then window.fit(wide,full) end
+            refresh()
         end
-        local grid=CreateFrame("Frame",nil,mini); grid:SetAllPoints()
+        window=ForeverQOLFloat(mini,"assignment","Buff assignments",{hint=paladin and "Style, background and size" or nil,
+            -- The same background as the boss screen, until it gets one of its own.
+            shade=function() return ns.DungeonPanel and ns.DungeonPanel.shade and ns.DungeonPanel.shade() end,
+            changed=function() refresh() end,
+            menu=paladin and function(root)
+                root:CreateTitle("Style")
+                root:CreateRadio("Table",function() return not sort() end,function() ForeverQOLDB.assignmentStyle=nil; apply() end)
+                root:CreateRadio("By blessing",sort,function() ForeverQOLDB.assignmentStyle="blessing"; apply() end)
+                if sort() then
+                    root:CreateCheckbox("Names of the blessings",function() return ForeverQOLDB.assignmentNames~=false end,function()
+                        if ForeverQOLDB.assignmentNames==false then ForeverQOLDB.assignmentNames=nil else ForeverQOLDB.assignmentNames=false end
+                        apply()
+                    end)
+                end
+            end or nil})
+        -- The title is lower than on the settings page, so the table moves up a bit.
+        grid=CreateFrame("Frame",nil,mini); grid:SetPoint("TOPLEFT",0,8); grid:SetPoint("BOTTOMRIGHT")
         assignments(grid,miniPage,0,true)
-        if ForeverQOLBuffClass()=="PALADIN" then
-            local sorted=CreateFrame("Frame",nil,mini); sorted:SetAllPoints()
-            byBlessing(sorted,miniPage,resize)
-            local style=CreateFrame("Button",nil,mini,"UIPanelButtonTemplate")
-            ForeverQOLStyleButton(style); style:SetSize(88,20); style:SetPoint("TOPRIGHT",-32,-9)
-            local function apply()
-                local compact=ForeverQOLDB.assignmentStyle=="blessing"
-                grid:SetShown(not compact); sorted:SetShown(compact)
-                style:SetText(compact and "Table" or "By blessing")
-                if not compact then resize(full) end
-            end
-            style:SetScript("OnClick",function()
-                ForeverQOLDB.assignmentStyle=ForeverQOLDB.assignmentStyle~="blessing" and "blessing" or nil
-                apply(); refresh()
-            end)
-            style:SetScript("OnEnter",function(self)
-                GameTooltip:SetOwner(self,"ANCHOR_RIGHT"); GameTooltip:SetText("Switch the style")
-                GameTooltip:AddLine(ForeverQOLDB.assignmentStyle=="blessing" and "Table: every class with all its choices."
-                    or "By blessing: smaller, with the classes sorted under Might, Wisdom and Kings.",.8,.85,.95,true)
-                GameTooltip:Show()
-            end)
-            style:SetScript("OnLeave",function() GameTooltip:Hide() end)
-            apply()
+        if paladin then
+            sorted=CreateFrame("Frame",nil,mini); sorted:SetAllPoints()
+            byBlessing(sorted,miniPage,window.fit)
         end
+        apply()
         mini:RegisterEvent("PLAYER_REGEN_ENABLED")
         mini:RegisterEvent("PLAYER_REGEN_DISABLED")
         mini:SetScript("OnEvent",function() if mini:IsShown() then refresh() end end)
