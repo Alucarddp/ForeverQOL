@@ -198,12 +198,6 @@ function T.skipRun(id)
     local on=ForeverQOLDB and ForeverQOLDB.skipRuns
     return type(on)=="table" and on[id]==true and skipLine(id) or nil
 end
--- Whether this place has one at all, for the wing you are in.
-function T.canSkip(id)
-    local s=skipLine(id)
-    local wing=s and ns.RouteBook.wing()
-    return s and (not wing or wing==s.wing) and s or nil
-end
 local function skips(id)
     ForeverQOLDB.bossRoute=type(ForeverQOLDB.bossRoute)=="table" and ForeverQOLDB.bossRoute or {}
     ForeverQOLDB.bossRoute[id]=ForeverQOLDB.bossRoute[id] or {}
@@ -388,7 +382,7 @@ local function graph(id)
     return have
 end
 function T.setSkip(id,on)
-    if not skipLine(id) then return end
+    if not skipLine(id) or (T.skipRun(id)~=nil)==(on==true) then return end
     if type(ForeverQOLDB.skipRuns)~="table" then ForeverQOLDB.skipRuns={} end
     ForeverQOLDB.skipRuns[id]=on and true or nil
     -- Another set of ways: make the map anew.
@@ -737,7 +731,7 @@ local SAMPLE=289
 -- Clicking a portrait targets the boss, which only a secure button may do. That
 -- makes the whole screen protected: it cannot move, resize or hide in combat.
 local function locked() return InCombatLockdown and InCombatLockdown() and true or false end
-local frame,titleText,status,foot,go,wait,rule,rareText,purse,skipButton,again
+local frame,titleText,status,foot,go,wait,rule,rareText,purse,again
 local extras
 local function font(parent,size,r,g,b)
     local t=parent:CreateFontString(nil,"OVERLAY","GameFontNormal")
@@ -795,6 +789,121 @@ local function macro(b)
     if b.npc==10813 then line="/targetexact Grand Crusader Dathrohan\n"..line end
     if skull() then line="/cleartarget [nocombat]\n"..line.."\n/tm [nocombat,harm,nodead] !8" end
     return line
+end
+-- Which run it is -----------------------------------------------------------
+-- Both halves of Blackrock Spire start at the same door, so nothing there tells them
+-- apart. Ask once per run, and lead the arrow and file the recording accordingly.
+local runs={[229]={
+    {key="lbrs",wing="lbrs",short="LBRS",name="Lower Blackrock Spire",last="Overlord Wyrmthalak",note="Highlord Omokk to Overlord Wyrmthalak"},
+    {key="ubrs",wing="ubrs",short="UBRS",name="Upper Blackrock Spire",last="General Drakkisath",note="Full clear"},
+    {key="skip",wing="ubrs",short="UBRS skip run",name="Upper Blackrock Spire: skip run",last="General Drakkisath",skip=true,note="The jump needs Aspect of the Pack."}}}
+function T.choice(id)
+    local c=ForeverQOLDB and ForeverQOLDB.runChoice
+    if type(c)~="table" or c.map~=id then return end
+    for _,o in ipairs(runs[id] or {}) do if o.key==c.key then return o end end
+end
+function T.choose(id,key)
+    local r=run()
+    ForeverQOLDB.runChoice=key and {map=id,key=key,uid=r and r.map==id and r.uid or nil} or nil
+    local o=T.choice(id)
+    ns.RouteBook.choose(o and o.wing)
+    T.setSkip(id,o~=nil and o.skip==true)
+    T.manual=nil
+    T.dirty,T.replan,P.stale,P.orderMap=true,true,true,nil
+end
+local ask
+local function hunter()
+    for i=0,40 do
+        local unit=i==0 and "player" or i<=4 and "party"..i or nil
+        for _,u in ipairs({unit or false,i>0 and "raid"..i or false}) do
+            if u then
+                local ok,_,class=pcall(UnitClass,u)
+                if ok and public(class) and class=="HUNTER" then return true end
+            end
+        end
+    end
+    return false
+end
+local function buildAsk()
+    ask=CreateFrame("Frame","ForeverQOLRunChoice",UIParent,"BackdropTemplate")
+    ForeverQOLStylePanel(ask)
+    ask:SetSize(330,238);ask:SetPoint("TOP",UIParent,"TOP",0,-170)
+    ask:SetFrameStrata("DIALOG");ask:EnableMouse(true);ask:SetClampedToScreen(true)
+    ask:SetMovable(true);ask:RegisterForDrag("LeftButton")
+    ask:SetScript("OnDragStart",ask.StartMoving);ask:SetScript("OnDragStop",ask.StopMovingOrSizing)
+    local band=ask:CreateTexture(nil,"BACKGROUND",nil,1)
+    band:SetPoint("TOPLEFT",1,-1);band:SetPoint("TOPRIGHT",-1,-1);band:SetHeight(32);ForeverQOLBlueBand(band)
+    local title=font(ask,15,.91,.95,1);title:SetPoint("TOPLEFT",14,-9);title:SetText("Which run is this?")
+    ask.rows={}
+    for i=1,3 do
+        local b=CreateFrame("Button",nil,ask,"UIPanelButtonTemplate")
+        ForeverQOLStyleButton(b);b:SetSize(302,26);b:SetPoint("TOPLEFT",14,-44-(i-1)*50)
+        b.note=font(ask,11,.72,.80,.90);b.note:SetPoint("TOPLEFT",b,"BOTTOMLEFT",3,-4)
+        b.note:SetWidth(298);b.note:SetJustifyH("LEFT")
+        b:SetScript("OnClick",function(self)
+            local id=ns.RouteBook.here()
+            if ask.map~=id then ask:Hide();return end
+            ask.open=nil;ask:Hide()
+            T.choose(id,self.key)
+            P.refresh();P.say(T.choice(id).short.." it is",.4,1,.5)
+        end)
+        ask.rows[i]=b
+    end
+    local never=CreateFrame("Button",nil,ask,"UIPanelButtonTemplate")
+    ForeverQOLStyleButton(never);never:SetSize(140,24);never:SetPoint("BOTTOMLEFT",14,12);never:SetText("Do not ask again")
+    never:SetScript("OnClick",function()
+        ForeverQOLDB.askRun=false;ask.open=nil;ask:Hide()
+        print("FQ Routes - Blackrock Spire is no longer asked for. /fqroute run opens the question, the cog of the boss screen switches it back on.")
+    end)
+    local later=CreateFrame("Button",nil,ask,"UIPanelButtonTemplate")
+    ForeverQOLStyleButton(later);later:SetSize(90,24);later:SetPoint("BOTTOMRIGHT",-14,12);later:SetText("Not now")
+    later:SetScript("OnClick",function() ask.open=nil;ask:Hide() end)
+    local tick=1
+    ask:SetScript("OnUpdate",function(_,dt)
+        tick=tick+dt
+        if tick<1 then return end
+        tick=0
+        if ask.map~=ns.RouteBook.here() then ask.open=nil;ask:Hide();return end
+        for i,o in ipairs(runs[ask.map]) do
+            local b=ask.rows[i]
+            if o.skip then
+                local s=skipLine(ask.map)
+                local have=hunter()
+                b.note:SetText((have and "Hunter in your group. " or "No Hunter in your group. ").."The jump needs "..s.need..".")
+                b.note:SetTextColor(have and .45 or 1,have and 1 or .60,have and .55 or .45)
+            end
+        end
+    end)
+    ask:Hide()
+end
+-- Opens the question. By hand it always opens, else only where it is wanted.
+function T.ask(force)
+    local id=ns.RouteBook.here()
+    local list=id and runs[id]
+    if not list then return false end
+    if not force and (ForeverQOLDB.askRun==false or ForeverQOLDB.dungeonPanel==false or P.closed==id) then return false end
+    if not ask then buildAsk() end
+    ask.map,ask.open=id,true
+    for i,b in ipairs(ask.rows) do
+        local o=list[i]
+        b.key=o and o.key;b:SetShown(o~=nil);b.note:SetShown(o~=nil)
+        if o then b:SetText(o.name);b.note:SetText(o.note or "") end
+    end
+    -- Never in the way of a fight. It comes back after that.
+    ask:SetShown(force or not InCombatLockdown())
+    return true
+end
+-- Walked in, or reloaded: the same run keeps its answer, a new one asks.
+function T.arrive()
+    local id=ns.RouteBook.here()
+    if not id or not runs[id] then return end
+    local o,r=T.choice(id),run()
+    local uid=o and ForeverQOLDB.runChoice.uid
+    local boss=o and find(id,o.last)
+    local same=o and (not r or r.map~=id or uid==nil or uid==r.uid)
+    if same and not (boss and T.dead(id,boss)) then T.choose(id,o.key);return end
+    T.choose(id,nil)
+    T.ask()
 end
 -- A short answer on the screen itself, instead of a line in the chat.
 function P.say(note,r,g,b)
@@ -953,6 +1062,14 @@ local function options(owner)
             root:CreateTitle("Run")
             root:CreateButton("Start a new run",function() ForeverQOLFarming.newRun();P.refresh() end)
         end
+        local id=ns.RouteBook.here()
+        if not P.sample and id and runs[id] then
+            root:CreateTitle("Which run")
+            for _,o in ipairs(runs[id]) do
+                choice(o.short,function() return T.choice(id)==o end,function() T.choose(id,o.key);P.refresh() end)
+            end
+            root:CreateCheckbox("Ask when I walk in",function() return ForeverQOLDB.askRun~=false end,function() if ForeverQOLDB.askRun==false then ForeverQOLDB.askRun=nil else ForeverQOLDB.askRun=false end end)
+        end
         if not P.sample then
             root:CreateTitle("Arrow")
             root:CreateButton(T.on and "Stop the arrow" or "Follow the route",function() if T.on then T.stop() else T.start() end;P.refresh() end)
@@ -1033,27 +1150,6 @@ local function build()
     -- Only there once every boss on the route is dead.
     go=CreateFrame("Button",nil,frame,"UIPanelButtonTemplate");go:SetSize(WIDE-PAD*2,20);go:SetText("Start a new run");go:Hide()
     go:SetScript("OnClick",restart)
-    -- Full clear or skip run, where the dungeon has one.
-    skipButton=button(frame,"Skip run",WIDE-PAD*2);skipButton:SetHeight(20);skipButton:Hide()
-    skipButton:SetScript("OnClick",function()
-        local id=ns.RouteBook.here()
-        if P.sample or not id then return end
-        local on=not T.skipRun(id)
-        T.setSkip(id,on)
-        P.say(on and "Skip run: needs Aspect of the Pack" or "Full clear",.4,1,.5)
-        P.refresh()
-    end)
-    skipButton:SetScript("OnEnter",function(self)
-        local id=ns.RouteBook.here()
-        local s=id and T.canSkip(id)
-        if P.sample or not s then return end
-        tip(self);GameTooltip:SetText("Skip run",1,.82,.25)
-        GameTooltip:AddLine("Only "..table.concat(s.bosses," and ")..", over a jump onto the ledge below the last boss.",1,1,1,true)
-        GameTooltip:AddLine("Needs a Hunter with "..s.need..", or you cannot make the jump.",1,.6,.45,true)
-        GameTooltip:AddLine(T.skipRun(id) and "On. Click for the full clear." or "Off. Click to switch it on.",.7,.76,.85,true)
-        GameTooltip:Show()
-    end)
-    skipButton:SetScript("OnLeave",function() GameTooltip:Hide() end)
     extras={}
     for i,b in ipairs({wayOut,vaelan}) do
         local e=button(frame,b.name,WIDE-PAD*2)
@@ -1132,7 +1228,7 @@ local function arrange()
     local inner=WIDE-PAD*2
     frame:SetWidth(WIDE)
     titleText:SetWidth(WIDE-PAD-62)
-    status:SetWidth(inner);status.text:SetWidth(inner);go:SetWidth(inner);skipButton:SetWidth(inner)
+    status:SetWidth(inner);status.text:SetWidth(inner);go:SetWidth(inner)
     local on=ForeverQOLDB.bossPanelInfo~=false
     for i,pair in ipairs(foot) do
         for k,t in ipairs(pair) do
@@ -1241,7 +1337,8 @@ function P.refresh()
     list=P.list
     if not sample then T.located(id,{key=""}) end
     T.dirty,P.stale=nil,nil
-    titleText:SetText(ns.RouteBook.name(id))
+    local chosen=not sample and T.choice(id)
+    titleText:SetText(chosen and chosen.short or ns.RouteBook.name(id))
     -- Red while it waits for the second click.
     if P.sure and GetTime()<P.sure then again.icon:SetVertexColor(1,.35,.25)
     elseif again.over then again.icon:SetVertexColor(1,1,1)
@@ -1329,14 +1426,6 @@ function P.refresh()
         go:ClearAllPoints();go:SetPoint("TOPLEFT",PAD,y)
     end
     if P.done and not T.on then y=y-24 end
-    local can=not sample and T.canSkip(id)
-    if can then skipButton:SetText(T.skipRun(id) and "|cff66ff80Skip run: on|r" or "Skip run: off") end
-    if calm then
-        skipButton:SetShown(can and true or false)
-        skipButton:ClearAllPoints();skipButton:SetPoint("TOPLEFT",PAD,y)
-        P.skipRow=can and true or false
-    end
-    if P.skipRow then y=y-24 end
     local stops=sample and {wayOut} or T.stops(id)
     for i,e in ipairs(extras) do
         local b=e.stop
@@ -1442,6 +1531,9 @@ if ForeverQOLFarming then
     ForeverQOLFarming.onNewCopy=function()
         killed,killedRun,seen={},nil,{}
         T.passed=nil
+        -- Counted as a new run, but you already said which one it is.
+        local r,c=run(),ForeverQOLDB.runChoice
+        if r and type(c)=="table" and c.map==r.map then c.uid=r.uid end
         T.dirty,T.replan,P.stale=true,T.on,true
         print("FQ Routes - New run started.")
     end
@@ -1489,8 +1581,10 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
         -- Last moment before the screen locks: let go of it if it is being dragged.
         if P.moving then P.moving=nil;frame:StopMovingOrSizing() end
         P.preview(false);ns.RouteArrow.preview(false)
+        if ask then ask:Hide() end
         return
     elseif event=="PLAYER_REGEN_ENABLED" then
+        if ask and ask.open then ask:Show() end
         if not P.due then return end
         local hide,show=P.hideDue,P.showDue
         P.due,P.hideDue,P.showDue=nil,nil,nil
@@ -1499,6 +1593,7 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
     end
     if event=="PLAYER_LEAVING_WORLD" then
         leftID,leftAt=ns.RouteBook.here(),GetTime()
+        if ask then ask.open=nil;ask:Hide() end
         T.stop()
         return
     end
@@ -1509,6 +1604,8 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
         if id~=leftID or not leftAt or GetTime()-leftAt>1800 then killed,seen={},{} end
         if P.closed~=id then P.closed=nil end
         if id and T.list(id) then P.show() elseif frame then P.hide() end
+        -- The gold log and the recorder settle first: they know whether it is a new run.
+        if id and runs[id] then C_Timer.After(1.5,T.arrive) end
         L.update()
         return
     end

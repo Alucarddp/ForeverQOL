@@ -38,6 +38,8 @@ end
 local dungeon,title,indexKey,wingSeen
 -- The rooms of Dire Maul do not say which wing they are in, but the door does.
 local doorWing
+-- The wing the player named, where the door does not tell.
+local chosen
 local function byDoor(id,p)
     if id~=429 then return end
     if p.y<-120 then return "dme" end
@@ -83,6 +85,7 @@ local function ensure(id)
     return key
 end
 local function detect(id)
+    if chosen and books[chosen][1]==id then return chosen end
     local name=P.read(GetInstanceInfo)
     local area=P.read(GetSubZoneText)
     local zone=P.read(GetZoneText)
@@ -1087,7 +1090,7 @@ local function assignWing(key)
     local db=ForeverQOLDB
     local list=db[key.."Routes"] or {{name=books[key][2].." 1"}}
     local n=freeSlot(list)
-    if n>maxRoutes then print("FQ Routes - Wing full. Still recording "..title);return end
+    if n>maxRoutes then if not chosen then print("FQ Routes - Wing full. Still recording "..title) end;return end
     if routes[auto.index]==r then
         routes[auto.index]={name=title.." "..auto.index}
         db[indexKey]=auto.previous
@@ -1132,7 +1135,7 @@ listener:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 listener:RegisterEvent("ENCOUNTER_END")
 listener:SetScript("OnEvent",function(_,event,id,boss,_,_,success)
     if event=="PLAYER_ENTERING_WORLD" then
-        wingSeen,doorWing=nil,nil
+        wingSeen,doorWing,chosen=nil,nil,nil
         -- Manual recording stays available while a navigation HUD handles entry.
         if not _G.FQArrowLabActive then beginAuto() end
         return
@@ -1155,6 +1158,12 @@ end)
 ns.RouteBook={
     here=instance,
     known=function(id) return ensure(id)~=nil end,
+    -- The player said which wing it is, or takes that back with nothing.
+    choose=function(key)
+        chosen=key and books[key] and key or nil
+        wingSeen=chosen
+        if chosen and dungeon==instance() then assignWing(chosen) end
+    end,
     -- Which wing you are in, or nothing while that is unclear.
     wing=function()
         local id=instance()
@@ -1268,11 +1277,12 @@ routeCommand=function(cmd)
     local shade=tonumber(cmd:match("^opacity%s+(%d+)%%?$"))
     if shade and ns.DungeonPanel then ns.DungeonPanel.opacity(shade/100);print("FQ Routes - Boss screen background "..math.min(100,shade).."%");return end
     if cmd=="settings" and ForeverQOLOpenSettings then ForeverQOLOpenSettings("Dungeons");return end
-    if cmd=="skip" and ns.DungeonTour then
-        local here=instance()
-        if not here or not ns.DungeonTour.canSkip(here) then print("FQ Routes - There is no skip run for this place. Upper Blackrock Spire has one.");return end
-        local on=not ns.DungeonTour.skipRun(here)
-        ns.DungeonTour.setSkip(here,on)
+    if (cmd=="skip" or cmd=="run") and ns.DungeonTour then
+        local T,here=ns.DungeonTour,instance()
+        if not here or (cmd=="run" and not T.ask(true)) or (cmd=="skip" and here~=229) then print("FQ Routes - Only Blackrock Spire has more than one run to choose from.");return end
+        if cmd=="run" then return end
+        local on=not T.skipRun(here)
+        T.choose(here,on and "skip" or "ubrs")
         print(on and "FQ Routes - Skip run on. The jump needs a Hunter with Aspect of the Pack." or "FQ Routes - Skip run off, back to the full clear.")
         return
     end
@@ -1285,7 +1295,7 @@ routeCommand=function(cmd)
     if cmd=="help" then
         print("FQ Routes - /fqroute bosses for the boss screen, /fqroute go to follow the boss route, /fqroute arrow 1.2 or bosses 0.9 to resize, /fqroute opacity 40 for the boss screen background.")
         print("FQ Routes - /fqroute settings for every option of the arrow and the boss screen, with a preview.")
-        print("FQ Routes - /fqroute skip switches the skip run of Upper Blackrock Spire on or off.")
+        print("FQ Routes - /fqroute run asks again which run of Blackrock Spire it is. /fqroute skip switches its skip run on or off.")
         print("FQ Routes - /fqroute log on starts the combat log in every dungeon.")
         print("FQ Routes - /fqroute follow, stop, auto on or auto off. Use /fqrouteinfo last for reports.")
         print("Use /fqroute stock list or /fqroute stock follow 3 to remember a playback route.")

@@ -1,3 +1,9 @@
+# 0.1.415 - Which run is this?
+
+- Blackrock Spire asks when you walk in: lower half, upper half, or the skip run of the upper half. The boss screen, the arrow and the recording follow your answer. For the skip run it says whether there is a Hunter in your group.
+- It asks once per run, never during a fight, and not again after a reload or a run back. "Do not ask again" switches it off.
+- The cog of the boss screen and /fqroute run change the answer at any time. The skip run button on the boss screen is gone.
+
 # 0.1.414 - Reset button on the boss screen
 
 - New: a small circling arrow beside the cog of the boss screen starts a new run: time, bosses and gold count from when you last walked in, or from now if you never left. It asks for a second click. The run before that stays in your history.
