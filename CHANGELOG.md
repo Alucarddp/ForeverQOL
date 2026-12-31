@@ -1,3 +1,7 @@
+# 0.1.436 - A cross on the settings menus
+
+- The cog menus of the boss screen and the buff assignments have a cross to close them. Clicking anywhere else still closes them too.
+
 # 0.1.435 - Buff assignments look like the boss screen
 
 - The buff assignments window has the same see-through look as the boss screen, with a cog for the style, background, size and lock. Drag the bottom right corner to size it.

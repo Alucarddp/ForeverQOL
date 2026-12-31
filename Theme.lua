@@ -464,15 +464,23 @@ function show(level,item,anchor,clear)
     closeFrom(level+1)
     local frame=levels[level] or build(level)
     frame.item,frame.first=item,1
-    local width,height=90,EDGE*2
+    local width,height,settings=90,EDGE*2,false
     for i,entry in ipairs(item.items) do
         local row=frame.rows[i] or newRow(frame,level)
         row.label:SetText(tostring(entry.text or ""))
         local w=number(row.label:GetStringWidth()) or 120
         width=math.max(width,w+((entry.kind=="check" or entry.kind=="radio") and 34 or 18)+(#entry.items>0 and 16 or 0))
-        if entry.kind=="slider" then width=math.max(width,290) end
+        if entry.kind=="slider" then width,settings=math.max(width,290),true end
         height=height+tall(entry)
     end
+    -- A menu with sliders stays open while you try things, so it gets a cross as well.
+    if settings and not frame.cross then
+        local x=CreateFrame("Button",nil,frame,"UIPanelCloseButton"); frame.cross=x
+        x:SetSize(18,18); x:SetPoint("TOPRIGHT",-4,-4); x:SetFrameLevel(frame:GetFrameLevel()+10)
+        x:SetScript("OnClick",function() close(); closedOwner=nil end)
+    end
+    if frame.cross then frame.cross:SetShown(settings) end
+    frame.up:SetPoint("TOPRIGHT",settings and -24 or -2,-3)
     local scale=UIParent:GetEffectiveScale()
     local room=(number(UIParent:GetHeight()) or 768)-40
     if item.scroll then room=math.min(room,item.scroll) end
