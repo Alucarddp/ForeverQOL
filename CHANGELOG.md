@@ -1,3 +1,7 @@
+# 0.1.424 - Menu beside the boss screen
+
+- The cog menu of the boss screen opens beside it instead of on top, so you see what the background and size sliders do.
+
 # 0.1.423 - Start the route from the boss screen
 
 - New button Start route on the boss screen, beside Find exit. The arrow leads you from boss to boss. While it does, the button says Stop route.

@@ -1099,6 +1099,15 @@ local function look()
     frame:SetBackdropBorderColor(.62,.58,.50,v==0 and 0 or .3+.7*v)
     if ns.BossLoot then ns.BossLoot.look() end
 end
+-- Where the screen is, and how far it reaches at its largest. It grows to the
+-- right and is pushed back to the left at the edge of the game window.
+function P.space()
+    local x,y,w,full=frame:GetLeft(),frame:GetTop(),frame:GetWidth(),UIParent:GetWidth()
+    if not (public(x) and public(y) and x and y) then return end
+    local s=P.size()
+    local left,most=x*s,w*1.6
+    return {left=left,right=left+w*s,top=y*s,farLeft=max(0,min(left,full-most)),farRight=min(full,left+most)}
+end
 local function options(owner)
     ForeverQOLMenu(owner,function(_,root)
         local function choice(label,on,fn)
@@ -1129,7 +1138,7 @@ local function options(owner)
             root:CreateDivider()
             root:CreateButton("All arrow and boss screen settings",function() ForeverQOLOpenSettings("Dungeons") end)
         end
-    end)
+    end,P.space())
 end
 -- The corner that sizes the screen. The top left corner stays where it is, and
 -- the screen follows the mouse along its diagonal.

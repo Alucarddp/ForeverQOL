@@ -460,7 +460,7 @@ local function newRow(frame,level)
     frame.rows[#frame.rows+1]=row
     return row
 end
-function show(level,item,anchor)
+function show(level,item,anchor,clear)
     closeFrom(level+1)
     local frame=levels[level] or build(level)
     frame.item,frame.first=item,1
@@ -482,6 +482,17 @@ function show(level,item,anchor)
         local right,screen=number(anchor:GetRight()),number(UIParent:GetRight())
         if right and screen and right+frame:GetWidth()+8>screen then frame:SetPoint("TOPRIGHT",anchor,"TOPLEFT",-EDGE,EDGE)
         else frame:SetPoint("TOPLEFT",anchor,"TOPRIGHT",EDGE,EDGE) end
+    elseif clear then
+        -- Beside what the menu changes: left of it, else right of it. With too
+        -- little room for its largest size, beside the size it has now.
+        local w,gap,screen=frame:GetWidth(),8,number(UIParent:GetWidth()) or 1365
+        local x
+        if clear.farLeft-gap-w>=0 then x=clear.farLeft-gap-w
+        elseif clear.farRight+gap+w<=screen then x=clear.farRight+gap
+        elseif clear.left-gap-w>=0 then x=clear.left-gap-w
+        elseif clear.right+gap+w<=screen then x=clear.right+gap
+        else x=clear.left>screen-clear.right and 0 or screen-w end
+        frame:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",x,clear.top)
     else
         local x,y=GetCursorPosition()
         frame:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",(number(x) or 400)/scale+2,(number(y) or 400)/scale)
@@ -490,13 +501,14 @@ function show(level,item,anchor)
     paint(level)
 end
 -- fill(owner,root) adds the entries. A second click on the same button closes it.
-function ForeverQOLMenu(owner,fill)
+-- clear: the part of the screen to keep in view, else the menu opens at the mouse.
+function ForeverQOLMenu(owner,fill,clear)
     if opened then close() end
     if closedOwner==owner and GetTime()-closedAt<.35 then closedOwner=nil; return end
     local root=setmetatable({items={}},Item)
     fill(owner,root)
     if #root.items==0 then return end
     if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
-    show(1,root)
+    show(1,root,nil,clear)
     opened=owner
 end
