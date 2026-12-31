@@ -110,11 +110,16 @@ body:SetHeight(350)
 body:SetScript("OnTextChanged",function(self)
     self:SetHeight(math.max(350,self:GetNumLines()*16+20)); scroll:UpdateScrollChildRect()
 end)
-viewer:SetScript("OnHide",function() body:ClearFocus() end)
+viewer:SetScript("OnHide",function() whole=false; body:ClearFocus() end)
+body:SetMaxLetters(0)
 body:SetScript("OnEscapePressed", function() viewer:Hide() end)
 scroll:SetScrollChild(body)
 local previousButton, nextButton
+-- The report of all errors is shown in this same window, already selected.
+local whole=false
 local function render()
+    whole=false
+    if previousButton then previousButton:SetText("Previous") end
     local record = records[index]
     local title = "Lua errors"
     if record then
@@ -137,45 +142,9 @@ local function control(text, x, action)
     button:SetScript("OnClick", action)
     return button
 end
-previousButton = control("Previous", 14, function() index = math.max(1, index - 1); render() end)
+previousButton = control("Previous", 14, function() if not whole then index = math.max(1, index - 1) end; render() end)
 nextButton = control("Next", 120, function() index = math.min(#records, index + 1); render() end)
 control("Clear", 226, function() records, seen, total, index = {}, {}, 0, 1; badge:Hide(); render() end)
-local export = CreateFrame("Frame", "ForeverQOLErrorExport", UIParent, "BasicFrameTemplateWithInset,BackdropTemplate")
-export:SetSize(720, 440)
-ForeverQOLStyleDialog(export,720,440)
-export:SetPoint("CENTER")
-export:SetFrameStrata("FULLSCREEN_DIALOG")
-export:SetFrameLevel(110)
-export.TitleText:SetText("Copy all errors - Ctrl+A, Ctrl+C, then paste into chat")
-export:Hide()
-local exportScroll = CreateFrame("ScrollFrame", nil, export, "UIPanelScrollFrameTemplate")
-exportScroll:SetPoint("TOPLEFT", 14, -36)
-exportScroll:SetPoint("BOTTOMRIGHT", -34, 48)
-local exportText = CreateFrame("EditBox", nil, exportScroll)
-exportText:SetMultiLine(true)
-exportText:SetAutoFocus(false)
-exportText:SetFontObject(ChatFontNormal)
-exportText:SetWidth(660)
-exportText:SetHeight(350)
-exportText:EnableMouse(true)
-exportText:SetMaxLetters(0)
-exportScroll:SetScrollChild(exportText)
-exportText:SetScript("OnEscapePressed", function() export:Hide() end)
-exportText:SetScript("OnTextChanged", function(self)
-    self:SetHeight(math.max(350, self:GetNumLines() * 16 + 20))
-    exportScroll:UpdateScrollChildRect()
-end)
-local function selectReport()
-    exportText:SetFocus()
-    exportText:HighlightText(0, -1)
-end
-local selectButton = CreateFrame("Button", nil, export, "UIPanelButtonTemplate")
-ForeverQOLStyleButton(selectButton)
-selectButton:SetSize(140, 24)
-selectButton:SetPoint("BOTTOMLEFT", 14, 12)
-selectButton:SetText("Select All Text")
-selectButton:SetScript("OnClick", selectReport)
-export:SetScript("OnHide", function() exportText:ClearFocus() end)
 local function copyAll()
     local version, build, _, interface = GetBuildInfo()
     local loadedVersion="unknown"
@@ -195,12 +164,24 @@ local function copyAll()
     if C_StringUtil and C_StringUtil.EscapeDecimalNonPrintables then
         reportText = C_StringUtil.EscapeDecimalNonPrintables(reportText)
     end
-    exportText:SetText(reportText)
-    export:Show()
-    exportScroll:SetVerticalScroll(0)
+    whole=true
+    viewer.TitleText:SetText("All errors are selected - press Ctrl+C, then paste them into the chat")
+    body:SetText(reportText)
+    previousButton:SetText("Back"); previousButton:SetEnabled(true)
+    nextButton:SetEnabled(false)
+    if not viewer:IsShown() then showViewer() end
+    scroll:SetVerticalScroll(0)
     -- Focus after the opening click has finished so it does not clear selection.
-    C_Timer.After(0, function() if export:IsShown() then selectReport() end end)
+    C_Timer.After(0, function()
+        if whole and viewer:IsShown() then body:SetFocus(); body:HighlightText(0, -1) end
+    end)
 end
+body:SetScript("OnKeyDown", function(_, key)
+    if key~="C" or not whole or not IsControlKeyDown() then return end
+    C_Timer.After(.1, function()
+        if whole then viewer.TitleText:SetText("Copied - paste it into the chat with Ctrl+V") end
+    end)
+end)
 control("Copy All", 332, copyAll)
 control("Report bug", 438, function() if ForeverQOLOpenBugReport then ForeverQOLOpenBugReport() end end)
 local function capture(message, stack, locals, context)
@@ -232,7 +213,8 @@ local function capture(message, stack, locals, context)
     end
     badge:SetText("Lua errors: " .. total)
     badge:Show()
-    if viewer:IsShown() then render() end
+    -- Not while the report is selected for copying.
+    if viewer:IsShown() and not whole then render() end
 end
 -- AddLuaErrorHandler is Blizzard-only in Forever (asserts issecure()).
 -- Observe the existing error display rather than registering/replacing handlers.

@@ -761,11 +761,28 @@ local function toggleTarget(row)
     if ns.DungeonPanel then pcall(ns.DungeonPanel.refresh) end
 end
 local function say(text) DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffForever QOL|r: "..text) end
+-- Our own big line. A message put into Blizzard's raid warning frame makes the
+-- next boss emote there fail, because the game no longer trusts that frame.
+local banner
+local function shout(text)
+    if not banner then
+        banner=CreateFrame("Frame",nil,UIParent)
+        banner:SetSize(700,40); banner:SetPoint("TOP",0,-200)
+        banner:SetFrameStrata("HIGH"); banner:EnableMouse(false)
+        banner.text=banner:CreateFontString(nil,"OVERLAY","GameFontNormalHuge")
+        banner.text:SetPoint("CENTER"); banner.text:SetWidth(700)
+        banner:SetScript("OnUpdate",function(self)
+            local left=self.till-GetTime()
+            if left<=0 then self:Hide() else self:SetAlpha(math.min(1,left)) end
+        end)
+    end
+    banner.text:SetText(text); banner.text:SetTextColor(1,.28,0)
+    banner.till=GetTime()+5
+    banner:SetAlpha(1); banner:Show()
+end
 local function alert(link)
     say(link.." is on your target list!")
-    if RaidNotice_AddMessage and RaidWarningFrame and ChatTypeInfo then
-        pcall(RaidNotice_AddMessage,RaidWarningFrame,"Target dropped: "..link,ChatTypeInfo.RAID_WARNING)
-    end
+    pcall(shout,"Target dropped: "..link)
     if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound,SOUNDKIT.RAID_WARNING) end
 end
 local events=CreateFrame("Frame")

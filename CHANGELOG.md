@@ -1,3 +1,8 @@
+# 0.1.431 - Errors in one window
+
+- Fixed: after a "Target dropped" alert the next boss message on screen could cause a Lua error. The alert now has its own text.
+- Copy All shows the error report in the same window, already selected, instead of opening a second one. Back returns to the single errors.
+
 # 0.1.430 - The arrow carries on
 
 - The dungeon arrow comes back by itself after a /reload or when you walk back into the same run, to the same boss or the exit. Bosses you skipped stay skipped. Stop it by hand and it stays off.
