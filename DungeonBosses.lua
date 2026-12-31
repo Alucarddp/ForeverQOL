@@ -887,12 +887,12 @@ local function buildAsk()
             local id=ns.RouteBook.here()
             ask.open=nil;ask:Hide()
             if ask.map~=id then return end
-            T.choose(id,self.option.key)
-            P.refresh();P.say(self.option.short.." it is",.4,1,.5)
+            T.pick(id,self.option)
         end)
         b:SetScript("OnEnter",function(self)
             GameTooltip:SetOwner(self,"ANCHOR_RIGHT");GameTooltip:SetText(self.option.short,1,.82,.25)
-            GameTooltip:AddLine(self.option.tip,1,1,1,true);GameTooltip:Show()
+            GameTooltip:AddLine(self.option.tip,1,1,1,true)
+            GameTooltip:AddLine("The arrow starts right away.",.4,1,.5,true);GameTooltip:Show()
         end)
         b:SetScript("OnLeave",function() GameTooltip:Hide() end)
         ask.rows[i]=b
@@ -931,6 +931,13 @@ local function dressAsk()
     else ask:SetPoint("TOP",UIParent,"TOP",0,-170/s) end
 end
 -- Opens the question. By hand it always opens, else only where it is wanted.
+-- Picked by hand: the arrow sets off with it, without Start route.
+function T.pick(id,option)
+    T.choose(id,option.key)
+    T.start()
+    P.refresh()
+    P.say(T.on and option.short..": follow the arrow" or option.short.." it is",.4,1,.5)
+end
 function T.ask(force)
     local id=ns.RouteBook.here()
     local list=id and runs[id]
@@ -1121,7 +1128,7 @@ local function options(owner)
         if not P.sample and id and runs[id] then
             root:CreateTitle("Which run")
             for _,o in ipairs(runs[id]) do
-                choice(o.short,function() return T.choice(id)==o end,function() T.choose(id,o.key);P.refresh() end)
+                choice(o.short,function() return T.choice(id)==o end,function() T.pick(id,o) end)
             end
             root:CreateCheckbox("Ask when I walk in",function() return ForeverQOLDB.askRun~=false end,function() if ForeverQOLDB.askRun==false then ForeverQOLDB.askRun=nil else ForeverQOLDB.askRun=false end end)
         end

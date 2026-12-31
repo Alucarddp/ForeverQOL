@@ -1298,6 +1298,7 @@ routeCommand=function(cmd)
         if cmd=="run" then return end
         local on=not T.skipRun(here)
         T.choose(here,on and "skip" or "ubrs")
+        T.start()
         print(on and "FQ Routes - Skip run on. The jump needs a Hunter with Aspect of the Pack." or "FQ Routes - Skip run off, back to the full clear.")
         return
     end

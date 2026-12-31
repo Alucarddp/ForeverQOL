@@ -1,3 +1,7 @@
+# 0.1.428 - Pick a run and go
+
+- Blackrock Spire: picking LBRS, UBRS or the skip run starts the arrow right away, in the question at the door and in the cog menu. Stop route puts it away.
+
 # 0.1.427 - What is worth farming
 
 - Dungeon Gold ranks your dungeons by gold per hour, with the average length and gold of a run on each card. Green pays better than your average hour, red pays worse.
