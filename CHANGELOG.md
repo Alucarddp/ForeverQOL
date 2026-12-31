@@ -1,3 +1,7 @@
+# 0.1.414 - Reset button on the boss screen
+
+- New: a small circling arrow beside the cog of the boss screen starts a new run: time, bosses and gold count from when you last walked in, or from now if you never left. It asks for a second click. The run before that stays in your history.
+
 # 0.1.413 - Skip run for Upper Blackrock Spire
 
 - New: a skip run for Upper Blackrock Spire, from Pyroguard Emberseer straight to General Drakkisath. It jumps from the corridor onto the ledge below his balcony and leaves out Warchief Rend Blackhand and The Beast.

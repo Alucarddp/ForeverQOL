@@ -737,7 +737,7 @@ local SAMPLE=289
 -- Clicking a portrait targets the boss, which only a secure button may do. That
 -- makes the whole screen protected: it cannot move, resize or hide in combat.
 local function locked() return InCombatLockdown and InCombatLockdown() and true or false end
-local frame,titleText,status,foot,go,wait,rule,rareText,purse,skipButton
+local frame,titleText,status,foot,go,wait,rule,rareText,purse,skipButton,again
 local extras
 local function font(parent,size,r,g,b)
     local t=parent:CreateFontString(nil,"OVERLAY","GameFontNormal")
@@ -973,6 +973,16 @@ local function options(owner)
         end
     end)
 end
+-- Asks once more, so a stray click does not cut the run in two.
+local function restart()
+    if not run() then P.say("No run to reset yet",.75,.78,.86)
+    elseif P.sure and GetTime()<P.sure then
+        P.sure,P.note=nil,nil
+        ForeverQOLFarming.newRun()
+        P.say("New run started",.4,1,.5)
+    else P.sure=GetTime()+5;P.say("Click again to start a new run",1,.82,.25) end
+    P.refresh()
+end
 local function build()
     measure()
     frame=CreateFrame("Frame","ForeverQOLDungeonPanel",UIParent,"BackdropTemplate")
@@ -991,7 +1001,7 @@ local function build()
         if x and y then ForeverQOLDB.bossPanelAt={x=x,y=y} end
         P.place()
     end)
-    titleText=font(frame,12,1,.82,0);titleText:SetPoint("TOPLEFT",PAD,-8);titleText:SetWidth(WIDE-PAD-44);titleText:SetJustifyH("LEFT")
+    titleText=font(frame,12,1,.82,0);titleText:SetPoint("TOPLEFT",PAD,-8);titleText:SetWidth(WIDE-PAD-62);titleText:SetJustifyH("LEFT")
     local x=CreateFrame("Button",nil,frame,"UIPanelCloseButton");x:SetSize(18,18);x:SetPoint("TOPRIGHT",-4,-4)
     local cog=CreateFrame("Button",nil,frame);cog:SetSize(13,13);cog:SetPoint("RIGHT",x,"LEFT",-4,0)
     cog:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
@@ -999,6 +1009,17 @@ local function build()
     cog:SetScript("OnClick",options)
     cog:SetScript("OnEnter",function(self) tip(self);GameTooltip:SetText("New run, arrow, skull mark, background and size",1,.82,0);GameTooltip:Show() end)
     cog:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    again=CreateFrame("Button",nil,frame);again:SetSize(16,16);again:SetPoint("RIGHT",cog,"LEFT",-3,0)
+    again.icon=ForeverQOLCreateSettingsIcon(again,"Reset",16);again.icon:SetPoint("CENTER")
+    again:SetScript("OnClick",function() if P.sample then P.say("This is only an example",.75,.78,.86) else restart() end end)
+    again:SetScript("OnEnter",function(self)
+        self.over=true;P.refresh()
+        tip(self);GameTooltip:SetText("Reset the run",1,.82,.25)
+        GameTooltip:AddLine("Starts a new run from when you last walked in, or from now if you never left. The run before that stays in your history.",1,1,1,true)
+        GameTooltip:AddLine("Click twice. This only resets the count, not the dungeon.",.7,.76,.85,true)
+        GameTooltip:Show()
+    end)
+    again:SetScript("OnLeave",function(self) self.over=nil;P.refresh();GameTooltip:Hide() end)
     x:SetScript("OnClick",function() if P.sample then P.preview(false);return end;P.closed=ns.RouteBook.here() or true;P.hide();print("FQ Routes - /fqroute bosses shows this screen again."..(T.on and " /fqroute arrow off stops the arrow." or "")) end)
     status=CreateFrame("Button",nil,frame);status:SetSize(WIDE-PAD*2,14)
     status.text=font(status,10,.75,.75,.75);status.text:SetPoint("LEFT");status.text:SetWidth(WIDE-PAD*2);status.text:SetJustifyH("LEFT")
@@ -1011,12 +1032,7 @@ local function build()
     status:SetScript("OnLeave",function() GameTooltip:Hide() end)
     -- Only there once every boss on the route is dead.
     go=CreateFrame("Button",nil,frame,"UIPanelButtonTemplate");go:SetSize(WIDE-PAD*2,20);go:SetText("Start a new run");go:Hide()
-    go:SetScript("OnClick",function()
-        -- Asks once more, so a stray click does not cut the run in two.
-        if P.sure and GetTime()<P.sure then P.sure,P.note=nil,nil;ForeverQOLFarming.newRun()
-        else P.sure=GetTime()+5;P.say("Click again to start a new run",1,.82,.25) end
-        P.refresh()
-    end)
+    go:SetScript("OnClick",restart)
     -- Full clear or skip run, where the dungeon has one.
     skipButton=button(frame,"Skip run",WIDE-PAD*2);skipButton:SetHeight(20);skipButton:Hide()
     skipButton:SetScript("OnClick",function()
@@ -1115,7 +1131,7 @@ local function arrange()
     measure()
     local inner=WIDE-PAD*2
     frame:SetWidth(WIDE)
-    titleText:SetWidth(WIDE-PAD-44)
+    titleText:SetWidth(WIDE-PAD-62)
     status:SetWidth(inner);status.text:SetWidth(inner);go:SetWidth(inner);skipButton:SetWidth(inner)
     local on=ForeverQOLDB.bossPanelInfo~=false
     for i,pair in ipairs(foot) do
@@ -1226,6 +1242,10 @@ function P.refresh()
     if not sample then T.located(id,{key=""}) end
     T.dirty,P.stale=nil,nil
     titleText:SetText(ns.RouteBook.name(id))
+    -- Red while it waits for the second click.
+    if P.sure and GetTime()<P.sure then again.icon:SetVertexColor(1,.35,.25)
+    elseif again.over then again.icon:SetVertexColor(1,1,1)
+    else again.icon:SetVertexColor(1,.82,.25,(sample or run()) and 1 or .4) end
     -- Number the default route once some of it is known.
     local place={}
     local n=0
