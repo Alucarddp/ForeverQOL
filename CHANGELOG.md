@@ -1,3 +1,8 @@
+# 0.1.433 - Drag blessings
+
+- In the By blessing style you can drag a class to another blessing. Skip and Auto show up while you drag. Clicking still works.
+- Fixed: the title of that window ran into the first line.
+
 # 0.1.432 - Blessings at a glance
 
 - The small assignment window has a second style for Paladins, about a third as high: the classes sorted under Might, Wisdom and Kings. Click a class for its next blessing, right-click for the one before.

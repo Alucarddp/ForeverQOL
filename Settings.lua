@@ -559,21 +559,81 @@ local function byBlessing(parent,page,resize)
         if mode=="inherit" then mode=ForeverQOLGetBuffAssignmentSelection() end
         return mode,own
     end
-    local function move(tile,step)
+    local function give(tile,new)
         if combat() then return end
-        -- A spec without a blessing of its own follows its class, so it needs no Auto.
-        local count=tile.spec and 4 or 5
-        local mode,at=value(tile),0
-        for i=1,count do if order[i]==mode then at=i end end
-        if at==0 and step<0 then at=1 end
-        local new=order[(at-1+step)%count+1]
         if tile.spec then
             if ForeverQOLGetOtherBuffSelection(tile.class)~=new then ForeverQOLToggleOtherBuff(tile.class,new) end
         else ForeverQOLSetClassBuffAssignment(tile.class,new) end
         refresh()
     end
+    local function move(tile,step)
+        -- A spec without a blessing of its own follows its class, so it needs no Auto.
+        local count=tile.spec and 4 or 5
+        local mode,at=value(tile),0
+        for i=1,count do if order[i]==mode then at=i end end
+        if at==0 and step<0 then at=1 end
+        give(tile,order[(at-1+step)%count+1])
+    end
+    -- Dragging: a copy follows the mouse, and the line under it lights up. Skip and
+    -- Auto show up meanwhile, so they can be dropped on as well.
+    local held,ghost,justDragged
+    local function under()
+        local x,y=GetCursorPosition()
+        local s=parent:GetEffectiveScale()
+        local left,top=parent:GetLeft(),parent:GetTop()
+        if not (x and left and top) then return end
+        x,y=x/s-left,y/s-top
+        if x<0 or x>parent:GetWidth() then return end
+        for _,line in ipairs(lines) do
+            if line.on and y<=line.top and y>line.top-line.high then return line end
+        end
+    end
+    local function drop(keep)
+        if not held then return end
+        local tile,line=held,not keep and under() or nil
+        held=nil; ghost:Hide()
+        for _,l in ipairs(lines) do l.glow:Hide() end
+        -- The game may count letting go as a click too.
+        justDragged=true
+        C_Timer.After(0,function() justDragged=nil end)
+        if line and not combat() and line[1]~=value(tile) then give(tile,line[1]) else refresh() end
+    end
+    local function dress(b,tile)
+        local color=RAID_CLASS_COLORS and RAID_CLASS_COLORS[tile.class] or {r=.6,g=.7,b=.8}
+        b.ring:SetColorTexture(color.r,color.g,color.b,1)
+        local coords=CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[tile.class]
+        if tile.spec then b.icon:SetTexture("Interface\\Icons\\"..tile[3]); b.icon:SetTexCoord(.07,.93,.07,.93)
+        elseif coords then b.icon:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"); b.icon:SetTexCoord(unpack(coords)) end
+        return color
+    end
+    local function skin(b)
+        b.ring=b:CreateTexture(nil,"BACKGROUND"); b.ring:SetAllPoints()
+        b.icon=b:CreateTexture(nil,"ARTWORK"); b.icon:SetPoint("TOPLEFT",2,-2); b.icon:SetPoint("BOTTOMRIGHT",-2,2)
+    end
+    local function follow()
+        if combat() then drop(true); return end
+        local x,y=GetCursorPosition()
+        local s=UIParent:GetEffectiveScale()
+        ghost:ClearAllPoints(); ghost:SetPoint("CENTER",UIParent,"BOTTOMLEFT",x/s,y/s)
+        local line=under()
+        for _,l in ipairs(lines) do l.glow:SetShown(l==line) end
+    end
+    local function lift(tile)
+        if combat() then return end
+        if not ghost then
+            ghost=CreateFrame("Frame",nil,UIParent); ghost:SetSize(30,30)
+            ghost:SetFrameStrata("TOOLTIP"); ghost:EnableMouse(false); skin(ghost)
+            ghost:SetScript("OnUpdate",follow)
+        end
+        dress(ghost,tile)
+        held=tile
+        GameTooltip:Hide()
+        refresh(); follow(); ghost:Show()
+    end
+    parent:SetScript("OnHide",function() drop(true) end)
     for _,line in ipairs(lines) do
         line.back=parent:CreateTexture(nil,"BACKGROUND",nil,2); line.back:SetColorTexture(.23,.37,.53,.18)
+        line.glow=parent:CreateTexture(nil,"BACKGROUND",nil,3); line.glow:SetColorTexture(.45,.82,1,.25); line.glow:Hide()
         line.icon=parent:CreateTexture(nil,"ARTWORK"); line.icon:SetSize(20,20)
         if line[3] then line.icon:SetTexture("Interface\\Icons\\"..line[3]); line.icon:SetTexCoord(.07,.93,.07,.93)
         else line.icon:SetTexture("Interface\\FriendsFrame\\StatusIcon-DnD") end
@@ -583,28 +643,28 @@ local function byBlessing(parent,page,resize)
         tile.class,tile.spec=tile[1],tile[3]~=nil
         local b=CreateFrame("Button",nil,parent); tile.button=b
         b:SetSize(SIZE,SIZE); b:RegisterForClicks("LeftButtonUp","RightButtonUp")
-        local color=RAID_CLASS_COLORS and RAID_CLASS_COLORS[tile.class] or {r=.6,g=.7,b=.8}
-        local ring=b:CreateTexture(nil,"BACKGROUND"); ring:SetAllPoints(); ring:SetColorTexture(color.r,color.g,color.b,1)
-        local icon=b:CreateTexture(nil,"ARTWORK"); icon:SetPoint("TOPLEFT",2,-2); icon:SetPoint("BOTTOMRIGHT",-2,2)
-        local coords=CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[tile.class]
-        if tile.spec then icon:SetTexture("Interface\\Icons\\"..tile[3]); icon:SetTexCoord(.07,.93,.07,.93)
-        elseif coords then icon:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"); icon:SetTexCoord(unpack(coords)) end
+        skin(b)
+        local color=dress(b,tile)
+        b:RegisterForDrag("LeftButton")
+        b:SetScript("OnDragStart",function() lift(tile) end)
+        b:SetScript("OnDragStop",function() drop() end)
         b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square","ADD")
         local function tooltip()
             local mode,own=value(tile)
             local label=mode=="off" and "No blessing" or mode=="auto" and "Auto: the addon picks" or ForeverQOLBuffAssignmentLabel(mode)
             GameTooltip:SetOwner(b,"ANCHOR_RIGHT"); GameTooltip:SetText(tile[2],color.r,color.g,color.b)
             GameTooltip:AddLine(label..(tile.spec and not own and " (same as the class)" or ""),1,1,1)
-            GameTooltip:AddLine("Click: next blessing. Right-click: the one before.",.7,.78,.88,true); GameTooltip:Show()
+            GameTooltip:AddLine("Drag it to a blessing. Or click for the next one, right-click for the one before.",.7,.78,.88,true); GameTooltip:Show()
         end
         b:SetScript("OnClick",function(_,mouse)
+            if held or justDragged then return end
             move(tile,mouse=="RightButton" and -1 or 1)
             if b:IsMouseOver() then tooltip() else GameTooltip:Hide() end
         end)
-        b:SetScript("OnEnter",tooltip); b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        b:SetScript("OnEnter",function() if not held then tooltip() end end); b:SetScript("OnLeave",function() GameTooltip:Hide() end)
         b:SetScript("OnHide",function() GameTooltip:Hide() end)
     end
-    local legend=text(parent,"Click: next blessing.   Right-click: back.",16,0,308,"GameFontHighlightSmall")
+    local legend=text(parent,"Drag, or click for next.   Right-click: back.",16,0,308,"GameFontHighlightSmall")
     legend:SetTextColor(.72,.81,.92)
     page.updates[#page.updates+1]=function()
         if not parent:IsShown() then return end
@@ -613,18 +673,21 @@ local function byBlessing(parent,page,resize)
             local mode=value(tile)
             members[mode]=members[mode] or {}
             table.insert(members[mode],tile)
-            tile.button:SetEnabled(not combat()); tile.button:SetAlpha(combat() and .45 or 1)
+            tile.button:SetEnabled(not combat()); tile.button:SetAlpha(combat() and .45 or tile==held and .3 or 1)
         end
         local y,shown=-38,0
         for i,line in ipairs(lines) do
             local list=members[line[1]] or {}
             -- Skip and Auto only when somebody is in them.
-            local on=i<=3 or #list>0
+            local on=i<=3 or #list>0 or held~=nil and (i==4 or not held.spec)
+            line.on=on
             line.icon:SetShown(on); line.name:SetShown(on)
             if on then
                 shown=shown+1
                 local rows=math.max(1,math.ceil(#list/PER))
                 local high=rows*(SIZE+GAP)+GAP
+                line.top,line.high=y,high
+                line.glow:ClearAllPoints(); line.glow:SetPoint("TOPLEFT",10,y); line.glow:SetSize(313,high)
                 line.back:ClearAllPoints(); line.back:SetPoint("TOPLEFT",10,y); line.back:SetSize(313,high)
                 line.icon:ClearAllPoints(); line.icon:SetPoint("TOPLEFT",16,y-7)
                 line.name:ClearAllPoints(); line.name:SetPoint("TOPLEFT",42,y-11)
@@ -653,7 +716,7 @@ function ForeverQOLOpenMiniAssignments()
         mini:SetScript("OnDragStart",mini.StartMoving)
         mini:SetScript("OnDragStop",mini.StopMovingOrSizing)
         ForeverQOLStylePanel(mini)
-        text(mini,"Class buff assignments",14,-12,190,"GameFontNormal")
+        text(mini,"Buff assignments",14,-12,190,"GameFontNormal"):SetWordWrap(false)
         local close=CreateFrame("Button",nil,mini,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT")
         close:SetScript("OnClick",function() mini:Hide() end)
