@@ -1,3 +1,8 @@
+# 0.1.432 - Blessings at a glance
+
+- The small assignment window has a second style for Paladins, about a third as high: the classes sorted under Might, Wisdom and Kings. Click a class for its next blessing, right-click for the one before.
+- The button at the top of the window switches between Table and By blessing. Your assignments stay the same in both.
+
 # 0.1.431 - Errors in one window
 
 - Fixed: after a "Target dropped" alert the next boss message on screen could cause a Lua error. The alert now has its own text.

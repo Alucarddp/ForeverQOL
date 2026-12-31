@@ -539,6 +539,107 @@ local function assignments(parent,page,y,compact)
         end
     end
 end
+-- The same assignments, sorted by blessing: one line per blessing with the classes
+-- that get it. Paladins only, a Priest can give one class several buffs.
+local function byBlessing(parent,page,resize)
+    local lines={{"might","Might","Spell_Holy_FistOfJustice"},{"wisdom","Wisdom","Spell_Holy_SealOfWisdom"},
+        {"kings","Kings","Spell_Magic_MageArmor"},{"off","Skip"},{"auto","Auto","INV_Misc_QuestionMark"}}
+    local tiles={{"WARRIOR","Warrior"},{"PALADIN","Paladin"},{"HUNTER","Hunter"},{"ROGUE","Rogue"},{"PRIEST","Priest"},
+        {"SHAMAN","Shaman"},{"MAGE","Mage"},{"WARLOCK","Warlock"},{"DRUID","Druid"},
+        {"PALADIN","Holy Paladin","Spell_Holy_HolyBolt"},{"PRIEST","Shadow Priest","Spell_Shadow_Shadowform"},
+        {"SHAMAN","Shaman DPS","Spell_Nature_LightningShield"},{"DRUID","Druid DPS: Feral, Balance","Ability_Druid_CatForm"}}
+    local SIZE,GAP,LEFT,PER=26,4,104,7
+    local order={"might","wisdom","kings","off","auto"}
+    -- The blessing someone ends up with, and whether that was chosen for them.
+    local function value(tile)
+        local mode="inherit"
+        if tile.spec then mode=ForeverQOLGetOtherBuffSelection(tile.class) end
+        local own=mode~="inherit"
+        if not own then mode=ForeverQOLGetClassBuffSelection(tile.class) end
+        if mode=="inherit" then mode=ForeverQOLGetBuffAssignmentSelection() end
+        return mode,own
+    end
+    local function move(tile,step)
+        if combat() then return end
+        -- A spec without a blessing of its own follows its class, so it needs no Auto.
+        local count=tile.spec and 4 or 5
+        local mode,at=value(tile),0
+        for i=1,count do if order[i]==mode then at=i end end
+        if at==0 and step<0 then at=1 end
+        local new=order[(at-1+step)%count+1]
+        if tile.spec then
+            if ForeverQOLGetOtherBuffSelection(tile.class)~=new then ForeverQOLToggleOtherBuff(tile.class,new) end
+        else ForeverQOLSetClassBuffAssignment(tile.class,new) end
+        refresh()
+    end
+    for _,line in ipairs(lines) do
+        line.back=parent:CreateTexture(nil,"BACKGROUND",nil,2); line.back:SetColorTexture(.23,.37,.53,.18)
+        line.icon=parent:CreateTexture(nil,"ARTWORK"); line.icon:SetSize(20,20)
+        if line[3] then line.icon:SetTexture("Interface\\Icons\\"..line[3]); line.icon:SetTexCoord(.07,.93,.07,.93)
+        else line.icon:SetTexture("Interface\\FriendsFrame\\StatusIcon-DnD") end
+        line.name=text(parent,line[2],42,0,60,"GameFontHighlightSmall"); line.name:SetWordWrap(false)
+    end
+    for i,tile in ipairs(tiles) do
+        tile.class,tile.spec=tile[1],tile[3]~=nil
+        local b=CreateFrame("Button",nil,parent); tile.button=b
+        b:SetSize(SIZE,SIZE); b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+        local color=RAID_CLASS_COLORS and RAID_CLASS_COLORS[tile.class] or {r=.6,g=.7,b=.8}
+        local ring=b:CreateTexture(nil,"BACKGROUND"); ring:SetAllPoints(); ring:SetColorTexture(color.r,color.g,color.b,1)
+        local icon=b:CreateTexture(nil,"ARTWORK"); icon:SetPoint("TOPLEFT",2,-2); icon:SetPoint("BOTTOMRIGHT",-2,2)
+        local coords=CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[tile.class]
+        if tile.spec then icon:SetTexture("Interface\\Icons\\"..tile[3]); icon:SetTexCoord(.07,.93,.07,.93)
+        elseif coords then icon:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"); icon:SetTexCoord(unpack(coords)) end
+        b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square","ADD")
+        local function tooltip()
+            local mode,own=value(tile)
+            local label=mode=="off" and "No blessing" or mode=="auto" and "Auto: the addon picks" or ForeverQOLBuffAssignmentLabel(mode)
+            GameTooltip:SetOwner(b,"ANCHOR_RIGHT"); GameTooltip:SetText(tile[2],color.r,color.g,color.b)
+            GameTooltip:AddLine(label..(tile.spec and not own and " (same as the class)" or ""),1,1,1)
+            GameTooltip:AddLine("Click: next blessing. Right-click: the one before.",.7,.78,.88,true); GameTooltip:Show()
+        end
+        b:SetScript("OnClick",function(_,mouse)
+            move(tile,mouse=="RightButton" and -1 or 1)
+            if b:IsMouseOver() then tooltip() else GameTooltip:Hide() end
+        end)
+        b:SetScript("OnEnter",tooltip); b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        b:SetScript("OnHide",function() GameTooltip:Hide() end)
+    end
+    local legend=text(parent,"Click: next blessing.   Right-click: back.",16,0,308,"GameFontHighlightSmall")
+    legend:SetTextColor(.72,.81,.92)
+    page.updates[#page.updates+1]=function()
+        if not parent:IsShown() then return end
+        local members={}
+        for _,tile in ipairs(tiles) do
+            local mode=value(tile)
+            members[mode]=members[mode] or {}
+            table.insert(members[mode],tile)
+            tile.button:SetEnabled(not combat()); tile.button:SetAlpha(combat() and .45 or 1)
+        end
+        local y,shown=-38,0
+        for i,line in ipairs(lines) do
+            local list=members[line[1]] or {}
+            -- Skip and Auto only when somebody is in them.
+            local on=i<=3 or #list>0
+            line.icon:SetShown(on); line.name:SetShown(on)
+            if on then
+                shown=shown+1
+                local rows=math.max(1,math.ceil(#list/PER))
+                local high=rows*(SIZE+GAP)+GAP
+                line.back:ClearAllPoints(); line.back:SetPoint("TOPLEFT",10,y); line.back:SetSize(313,high)
+                line.icon:ClearAllPoints(); line.icon:SetPoint("TOPLEFT",16,y-7)
+                line.name:ClearAllPoints(); line.name:SetPoint("TOPLEFT",42,y-11)
+                for n,tile in ipairs(list) do
+                    tile.button:ClearAllPoints()
+                    tile.button:SetPoint("TOPLEFT",LEFT+(n-1)%PER*(SIZE+GAP),y-GAP-math.floor((n-1)/PER)*(SIZE+GAP))
+                end
+                y=y-high
+            end
+            line.back:SetShown(on and shown%2==1)
+        end
+        legend:ClearAllPoints(); legend:SetPoint("TOPLEFT",16,y-7)
+        resize(-y+28)
+    end
+end
 function ForeverQOLOpenMiniAssignments()
     if not mini then
         mini=CreateFrame("Frame","ForeverQOLMiniAssignments",UIParent,"BackdropTemplate")
@@ -552,12 +653,45 @@ function ForeverQOLOpenMiniAssignments()
         mini:SetScript("OnDragStart",mini.StartMoving)
         mini:SetScript("OnDragStop",mini.StopMovingOrSizing)
         ForeverQOLStylePanel(mini)
-        text(mini,"Class buff assignments",14,-12,240,"GameFontNormal")
+        text(mini,"Class buff assignments",14,-12,190,"GameFontNormal")
         local close=CreateFrame("Button",nil,mini,"UIPanelCloseButton")
         close:SetPoint("TOPRIGHT")
         close:SetScript("OnClick",function() mini:Hide() end)
         miniPage={updates={},buttons={}}
-        assignments(mini,miniPage,0,true)
+        local full=mini:GetHeight()
+        -- The top left corner stays where it is when the height changes.
+        local function resize(height)
+            if math.abs(mini:GetHeight()-height)<1 then return end
+            local x,y=mini:GetLeft(),mini:GetTop()
+            if x and y then mini:ClearAllPoints(); mini:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",x,y) end
+            mini:SetHeight(height)
+        end
+        local grid=CreateFrame("Frame",nil,mini); grid:SetAllPoints()
+        assignments(grid,miniPage,0,true)
+        if ForeverQOLBuffClass()=="PALADIN" then
+            local sorted=CreateFrame("Frame",nil,mini); sorted:SetAllPoints()
+            byBlessing(sorted,miniPage,resize)
+            local style=CreateFrame("Button",nil,mini,"UIPanelButtonTemplate")
+            ForeverQOLStyleButton(style); style:SetSize(88,20); style:SetPoint("TOPRIGHT",-32,-9)
+            local function apply()
+                local compact=ForeverQOLDB.assignmentStyle=="blessing"
+                grid:SetShown(not compact); sorted:SetShown(compact)
+                style:SetText(compact and "Table" or "By blessing")
+                if not compact then resize(full) end
+            end
+            style:SetScript("OnClick",function()
+                ForeverQOLDB.assignmentStyle=ForeverQOLDB.assignmentStyle~="blessing" and "blessing" or nil
+                apply(); refresh()
+            end)
+            style:SetScript("OnEnter",function(self)
+                GameTooltip:SetOwner(self,"ANCHOR_RIGHT"); GameTooltip:SetText("Switch the style")
+                GameTooltip:AddLine(ForeverQOLDB.assignmentStyle=="blessing" and "Table: every class with all its choices."
+                    or "By blessing: smaller, with the classes sorted under Might, Wisdom and Kings.",.8,.85,.95,true)
+                GameTooltip:Show()
+            end)
+            style:SetScript("OnLeave",function() GameTooltip:Hide() end)
+            apply()
+        end
         mini:RegisterEvent("PLAYER_REGEN_ENABLED")
         mini:RegisterEvent("PLAYER_REGEN_DISABLED")
         mini:SetScript("OnEvent",function() if mini:IsShown() then refresh() end end)
