@@ -1,3 +1,10 @@
+# 0.1.417 - See who is at the dungeon
+
+- The compact group finder shows where every player is. Red bar and red zone name: somewhere else. Green: in the zone of the dungeon or already inside. For a group it is the place of the leader.
+- It goes by the dungeons you picked in the search. With none picked, any dungeon the player is queued for counts.
+- Blackrock dungeons count Searing Gorge, Burning Steppes and Blackrock Mountain. No mark when the zone or the dungeon is not known. English game client only.
+- Switch it off under Group Finder: Mark who is at the dungeon.
+
 # 0.1.416 - Smaller question at the door
 
 - "Which run is this?" looks like the boss screen now and is about half as big. It follows the size and background of the boss screen and stays where you drag it.

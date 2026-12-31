@@ -12,6 +12,7 @@ local playerClasses={"DRUID","HUNTER","MAGE","PALADIN","PRIEST","ROGUE","SHAMAN"
 local searchFailed
 local searchInFlight,searchTimedOut
 local cache,job={},nil
+local activityCache={}
 local dungeonZones={
     ["Alcaz Prison"]="Dustwallow Marsh",
     ["Barrow Deeps"]="Mount Hyjal",
@@ -51,7 +52,65 @@ local dungeonZones={
     ["Wailing Caverns"]="The Barrens",
     ["Zul'Farrak"]="Tanaris",
 }
-local activityCache={}
+-- Who is already at the dungeon. A dungeon can be reached from more than one
+-- zone, and a zone name the list does not know is never called wrong.
+local near={}
+do
+    local rock={"Burning Steppes","Blackrock Mountain","Blackrock Spire"}
+    local also={
+        ["Blackrock Depths"]=rock,["Lower Blackrock Spire"]=rock,["Upper Blackrock Spire"]=rock,
+        ["Scholomance"]={"Caer Darrow"},
+        ["The Temple of Atal'Hakkar"]={"Sunken Temple"},
+        ["The Stockade"]={"Stormwind","Stormwind Stockade"},
+        ["Ruins of Lordaeron"]={"Tirisfal Glades"},
+    }
+    local known={}
+    for zone in ("Alterac Mountains,Arathi Highlands,Badlands,Blasted Lands,Burning Steppes,Deadwind Pass,Dun Morogh,Duskwood,"
+        .."Eastern Plaguelands,Elwynn Forest,Hillsbrad Foothills,Ironforge,Loch Modan,Redridge Mountains,Searing Gorge,"
+        .."Silverpine Forest,Stormwind City,Stormwind,Stranglethorn Vale,Swamp of Sorrows,The Hinterlands,Tirisfal Glades,Undercity,"
+        .."Western Plaguelands,Westfall,Wetlands,Ashenvale,Azshara,Darkshore,Darnassus,Desolace,Durotar,Dustwallow Marsh,"
+        .."Felwood,Feralas,Moonglade,Mulgore,Orgrimmar,Silithus,Stonetalon Mountains,Tanaris,Teldrassil,The Barrens,"
+        .."Thousand Needles,Thunder Bluff,Un'Goro Crater,Winterspring,Mount Hyjal,Riverglades,"
+        .."Blackrock Mountain,Blackrock Spire,Warsong Gulch,Arathi Basin,Alterac Valley"):gmatch("[^,]+") do known[zone]=true end
+    -- "Stratholme: Living" and "Scarlet Monastery - Library" belong to one building.
+    local function building(name) return name:match("^(.-)%s*:%s") or name:match("^(.-)%s+%-%s") or name end
+    for name,zone in pairs(dungeonZones) do known[name]=true; known[building(name)]=true; known[zone]=true end
+    local english=GetLocale and (GetLocale()=="enUS" or GetLocale()=="enGB")
+    -- true: there, false: somewhere else, nil: cannot tell.
+    local function at(name,location)
+        local entry=dungeonZones[name] and name or building(name)
+        local zone=dungeonZones[entry]
+        if location==name or location==building(name) then return true end
+        if not zone then return end
+        if location==zone then return true end
+        for _,other in ipairs(also[entry] or {}) do if location==other then return true end end
+        if known[location] then return false end
+    end
+    -- Judged by the dungeons picked in the search, or by everything the
+    -- listing is queued for when none is picked.
+    function near.judge(item,picked)
+        if not english or item.own or not item.location or db.markZone==false then return end
+        local names={}
+        for _,id in ipairs(picked or {}) do
+            local activity=item.activityIDs and item.activityIDs[id] and activityCache[id]
+            if activity then names[#names+1]=activity.name end
+        end
+        if #names==0 then names=item.activities or names end
+        local answer
+        for _,name in ipairs(names) do
+            local there=at(name,item.location)
+            if there then return true end
+            if there==nil then answer="unknown" elseif answer==nil then answer=false end
+        end
+        if answer==false then return false end
+    end
+    near.colours={[true]={.35,.90,.45},[false]={1,.30,.27}}
+    near.codes={[true]="ff59e673",[false]="ffff5c54"}
+    function near.paint(item,words)
+        local code=item.there~=nil and near.codes[item.there]
+        return code and ("|c"..code..words.."|r") or words
+    end
+end
 local needsRefresh=true
 local displayRows={}
 local drawing=false
@@ -560,7 +619,7 @@ local function showRoster(owner,item)
     local leaderColour=colours[item.class] or {1,.82,0}
     tip.title:SetTextColor(leaderColour[1],leaderColour[2],leaderColour[3])
     local levelText = item.level and item.level > 0 and ("  Lvl " .. item.level) or ""
-    tip.leader:SetText((item.members>1 and "Leader: " or "Player: ")..item.name..levelText..(item.location and ("  ·  "..item.location) or ""))
+    tip.leader:SetText((item.members>1 and "Leader: " or "Player: ")..item.name..levelText..(item.location and ("  ·  "..near.paint(item,item.location..(item.there==false and " (not there yet)" or ""))) or ""))
     tip.summary:SetText((item.composition or "")..(item.playstyle and ("  ·  "..item.playstyle) or ""))
     local roster=item.roster or {}
     local activities={}
@@ -996,6 +1055,8 @@ local function newRow(index)
     row.toggleIcon:SetSize(16,16); row.toggleIcon:SetPoint("RIGHT",-5,0)
     row.border=row:CreateTexture(nil,"OVERLAY")
     row.border:SetAtlas("common-insideframe"); row.border:SetAllPoints(); row.border:Hide()
+    row.place=row:CreateTexture(nil,"ARTWORK")
+    row.place:SetWidth(4); row.place:SetPoint("TOPLEFT"); row.place:SetPoint("BOTTOMLEFT"); row.place:Hide()
     row.memberIcons={}
     for i=1,10 do
         local icon=row:CreateTexture(nil,"ARTWORK"); icon:Hide(); row.memberIcons[i]=icon
@@ -1083,7 +1144,7 @@ local function drawRows()
         row.toggle=item.toggle
         row:SetEnabled(not item.header or item.toggle~=nil)
         row.toggleIcon:Hide()
-        row.crown:Hide(); row.border:Hide()
+        row.crown:Hide(); row.border:Hide(); row.place:Hide()
         for _,icon in ipairs(row.memberIcons) do icon:Hide() end
         row.title:SetFontObject(item.header and GameFontNormalSmall or GameFontHighlight)
         row.composition:SetTextColor(1,1,1)
@@ -1135,7 +1196,10 @@ local function drawRows()
                 end
                 row.roles:SetText(table.concat(roles," ")); row.roles:Show(); row.composition:Hide()
             end
-            row.detail:SetText((item.diary and "|cffffd47aCrossed paths|r  " or "")..item.preview); row.detail:Show()
+            local mark=item.there~=nil and near.colours[item.there]
+            if mark then row.place:SetColorTexture(mark[1],mark[2],mark[3],1); row.place:Show() end
+            row.detail:SetText((mark and (near.paint(item,item.location).."  ·  ") or "")
+                ..(item.diary and "|cffffd47aCrossed paths|r  " or "")..item.preview); row.detail:Show()
             if item.id==selectedID then row.bg:SetColorTexture(.10,.25,.39,1) else row.bg:SetColorTexture(.078,.112,.16,1) end
         end
         row:Show()
@@ -1219,10 +1283,13 @@ refresh=function()
     displayRows=sectionRows(items)
     local offset=0
     local diary=ns.CompactDiaryIndex()
+    local picked=LFGBrowseFrame.ActivityDropdown.selectedValues
     for _,item in ipairs(displayRows) do
+        if not item.header then item.there=near.judge(item,picked) end
         item.diary=ns.CompactDiaryDetails(diary,item)
         if not item.header and not item.preview then item.preview=listingPreview(item) end
-        local multiple=item.activities and #item.activities>1 and #item.preview>56
+        local length=item.preview and #item.preview+(item.there~=nil and #item.location+5 or 0) or 0
+        local multiple=item.activities and #item.activities>1 and length>56
         item.tall=multiple
         item.rowHeight=item.header and 22 or item.members>1 and (multiple and 84 or 68) or (multiple and 56 or 42)
         item.rowOffset=offset; offset=offset+item.rowHeight+3
@@ -1551,6 +1618,10 @@ end
 function ForeverQOLSetLFGSummonFilter(enabled)
     if not db then return end
     db.hideSummons=not not enabled; if spamBox then spamBox:SetChecked(db.hideSummons) end; selectedID=nil; invalidate(false); refresh()
+end
+function ForeverQOLSetLFGZoneMark(enabled)
+    if not db then return end
+    db.markZone=not not enabled; needsRefresh=true; refresh()
 end
 function ForeverQOLResetHiddenLFGLeaders()
     if not db then return end

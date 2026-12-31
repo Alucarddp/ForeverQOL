@@ -63,6 +63,7 @@ local options={
         option("Shift-click whisper",function() return not ForeverQOLDB.compactLFG or ForeverQOLDB.compactLFG.quickWhisperEnabled~=false end,
             function(v) ForeverQOLDB.compactLFG.quickWhisperEnabled=v; ns.updateWhisperLabel() end,"Shift-left-click a group to whisper its leader immediately."),
         option("Spam filter",function() return not ForeverQOLDB.compactLFG or ForeverQOLDB.compactLFG.hideSummons~=false end,function(v) ForeverQOLSetLFGSummonFilter(v) end,"Hide likely adverts and listings you mark as spam. Right-click a listing to mark it."),
+        option("Mark who is at the dungeon",function() return not ForeverQOLDB.compactLFG or ForeverQOLDB.compactLFG.markZone~=false end,function(v) ForeverQOLSetLFGZoneMark(v) end,"Red: the player, or the leader of a group, is in another zone. Green: in the zone of the dungeon or inside."),
     },
     ["Maps & Routes"]={
         option("Zone entrance arrows",flag("zoneLinks"),toggle("zoneLinks","ForeverQOLToggleZoneLinks")),
@@ -133,7 +134,6 @@ local descriptions={
 }
 local notes={
     Buffing="One scroll casts one spell. Choices prepare out of combat; party frames can use their prepared spell in combat. Unlearned spells are skipped.",
-    ["Group Finder"]="Light up the role you play to see only groups with room for it. Choose Blizzard list for the standard results.",
     ["Maps & Routes"]="Click a placed map pin to start its waypoint, or enter /fqway. These options only affect the markers of Forever QOL.",
     ["Travel Timers"]="Polestar's visible flight bar takes priority. Its boat alerts keep their own settings.",
     Combat="The dispel is the best one you know: Cleanse or Purify, Abolish or Cure Poison, or Dispel Magic. Every other click works as usual.",
@@ -264,7 +264,7 @@ local explain={
     ["Boat docks and shipping routes"]="Show dock locations and the routes between them.",
     ["Blue player map marker"]="Use a high-resolution blue marker for your position on the map.",
     ["Use current spec role"]="Update your role when your talent specialization changes.",
-    ["Compact group search"]="Use the compact results list and role filters.",
+    ["Compact group search"]="Light up the role you play to see only groups with room for it. Blizzard list shows the standard results.",
     ["Shift-click whisper"]="Shift-click a group to send the message below to its leader.",
     ["Spam filter"]="Hide suspected adverts and listings you mark as spam.",
     ["Instant recipe price totals (hold Shift)"]="Hold Shift on a recipe to see the estimated reagent cost.",
