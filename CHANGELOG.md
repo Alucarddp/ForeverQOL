@@ -1,3 +1,7 @@
+# 0.1.418 - Plaguelands count as close enough
+
+- Group finder: Eastern Plaguelands is green for Scholomance, and Western Plaguelands is green for Stratholme.
+
 # 0.1.417 - See who is at the dungeon
 
 - The compact group finder shows where every player is. Red bar and red zone name: somewhere else. Green: in the zone of the dungeon or already inside. For a group it is the place of the leader.

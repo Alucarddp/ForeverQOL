@@ -59,7 +59,8 @@ do
     local rock={"Burning Steppes","Blackrock Mountain","Blackrock Spire"}
     local also={
         ["Blackrock Depths"]=rock,["Lower Blackrock Spire"]=rock,["Upper Blackrock Spire"]=rock,
-        ["Scholomance"]={"Caer Darrow"},
+        ["Scholomance"]={"Caer Darrow","Eastern Plaguelands"},
+        ["Stratholme"]={"Western Plaguelands"},
         ["The Temple of Atal'Hakkar"]={"Sunken Temple"},
         ["The Stockade"]={"Stormwind","Stormwind Stockade"},
         ["Ruins of Lordaeron"]={"Tirisfal Glades"},
