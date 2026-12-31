@@ -1,3 +1,9 @@
+# 0.1.413 - Skip run for Upper Blackrock Spire
+
+- New: a skip run for Upper Blackrock Spire, from Pyroguard Emberseer straight to General Drakkisath. It jumps from the corridor onto the ledge below his balcony and leaves out Warchief Rend Blackhand and The Beast.
+- The jump needs a Hunter with Aspect of the Pack. The arrow says so on the way there, and tells you when the aspect is on.
+- Switch it on with "Skip run" on the boss screen, or with /fqroute skip. It is off at first, and the full clear never leads over the jump.
+
 # 0.1.412 - New flight bar, tidier settings
 
 - The flight bar and the sleeping bag timer have the look of the settings window: a framed icon, the same font, and a lit progress line. The crafting timer matches them.

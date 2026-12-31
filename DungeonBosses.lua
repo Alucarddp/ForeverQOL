@@ -176,18 +176,53 @@ local function learn(id,name)
     end
     return b
 end
+-- A dungeon can have a skip run: fewer bosses, over a short cut that not every group
+-- can take. It is a mode of its own, so the normal route never leads there.
+local function skipLine(id)
+    local made=ns.RoutePaths and ns.RoutePaths[id]
+    while made do
+        local s=made.skip
+        if s then
+            if not s.on then
+                s.on,s.notes={},{}
+                for _,name in ipairs(s.bosses) do s.on[norm(name)]=true end
+                for name,note in pairs(s.here or {}) do s.notes[norm(name)]=note end
+            end
+            return s
+        end
+        made=made.more
+    end
+end
+-- The skip run in use here, or nothing.
+function T.skipRun(id)
+    local on=ForeverQOLDB and ForeverQOLDB.skipRuns
+    return type(on)=="table" and on[id]==true and skipLine(id) or nil
+end
+-- Whether this place has one at all, for the wing you are in.
+function T.canSkip(id)
+    local s=skipLine(id)
+    local wing=s and ns.RouteBook.wing()
+    return s and (not wing or wing==s.wing) and s or nil
+end
 local function skips(id)
     ForeverQOLDB.bossRoute=type(ForeverQOLDB.bossRoute)=="table" and ForeverQOLDB.bossRoute or {}
     ForeverQOLDB.bossRoute[id]=ForeverQOLDB.bossRoute[id] or {}
     return ForeverQOLDB.bossRoute[id]
 end
 function T.onRoute(id,b)
+    local s=T.skipRun(id)
+    if s and b.wing==s.wing then
+        local v=skips(id.."skip")[b.key]
+        if v~=nil then return v end
+        return s.on[b.key]==true
+    end
     local v=skips(id)[b.key]
     if v~=nil then return v end
     return not b.optional
 end
 function T.toggle(id,b)
-    skips(id)[b.key]=not T.onRoute(id,b)
+    local s=T.skipRun(id)
+    skips(s and b.wing==s.wing and id.."skip" or id)[b.key]=not T.onRoute(id,b)
     T.dirty,T.replan=true,true
 end
 -- Kills come from the gold log, which survives a reload, and from this visit.
@@ -311,6 +346,24 @@ worker:SetScript("OnUpdate",function()
         error(out,0)
     end
 end)
+-- Recordings without the ground that only the skip run uses. That one is ready-made.
+local function apartFrom(paths,z)
+    local out={}
+    for i,p in ipairs(paths) do
+        local q=p
+        if z and not p.sure then
+            local cut
+            q={}
+            for _,a in ipairs(p) do
+                if a.x>z[1] and a.x<z[2] and a.y>z[3] and a.y<z[4] and a.z>z[5] then cut=true
+                else q[#q+1]=cut and {x=a.x,y=a.y,z=a.z,label=a.label,gap=true} or a;cut=nil end
+            end
+        end
+        out[i]=q
+        pause()
+    end
+    return out
+end
 -- The map of this dungeon, or nothing while the first one is being made.
 local function graph(id)
     local now=GetTime()
@@ -322,9 +375,26 @@ local function graph(id)
     mapAt=now
     -- The recording in progress keeps growing, so join it in now and then only.
     if have and mapSize==size and (live-mapLive<40 and live>=mapLive or now-mapBuilt<60) then return have end
-    job={id=id,size=size,live=live,run=coroutine.create(function() return join(id,paths) end)}
+    local s,skipping=skipLine(id),T.skipRun(id)
+    job={id=id,size=size,live=live,run=coroutine.create(function()
+        if s then paths=apartFrom(paths,s.zone) end
+        if skipping then
+            for _,link in ipairs(skipping.links) do paths[#paths+1]=link end
+            paths[#paths+1]=skipping
+        end
+        return join(id,paths)
+    end)}
     worker:Show()
     return have
+end
+function T.setSkip(id,on)
+    if not skipLine(id) then return end
+    if type(ForeverQOLDB.skipRuns)~="table" then ForeverQOLDB.skipRuns={} end
+    ForeverQOLDB.skipRuns[id]=on and true or nil
+    -- Another set of ways: make the map anew.
+    map,mapID,mapAt,job=nil,nil,nil,nil
+    T.manual=nil
+    T.dirty,T.replan=true,true
 end
 -- What each recording knows. A recording only grows, so look at new points only.
 local known,knownAt={},0
@@ -501,6 +571,12 @@ local function plan(id,f,now)
     path[#path].label=b.name
     guide=ns.RouteFollow.new(path)
     guide.length=length
+    local s=T.skipRun(id)
+    if s and s.jump then
+        for _,p in ipairs(guide.path) do
+            if (p.x-s.jump.x)^2+(p.y-s.jump.y)^2<4 then guide.jump=p.at;break end
+        end
+    end
 end
 -- Turning or tilting the camera costs the position for a moment. Assume the
 -- player keeps walking the route, and take the camera direction from whichever
@@ -554,6 +630,20 @@ local function advice(why)
     if read(IsMouselooking) then return "Let go of the mouse for a moment" end
     return hints[why or ""]
 end
+-- What to know about the jump of a skip run, from a little before it.
+local function jump(id)
+    local s=guide and guide.jump and T.skipRun(id)
+    local left=s and guide.joined and not guide.lost and guide.jump-guide.s
+    if not left or left<-3 or left>70 then return end
+    local ready=s.buff and C_UnitAuras and read(C_UnitAuras.GetPlayerAuraBySpellID,s.buff)~=nil
+    if ready then return left<12 and "Run and jump onto the ledge" or s.need.." is on, jump ahead" end
+    return left<12 and "Jump: needs "..s.need or "Jump ahead: needs "..s.need
+end
+-- What to do at a boss once you are there.
+local function onSpot(b)
+    local s=T.skipRun(ns.RouteBook.here())
+    return s and s.notes[b.key] or b.here
+end
 -- What to do about a boss that is not always in the same place.
 local function find_him(b)
     if not b or not b.roam then return end
@@ -582,7 +672,7 @@ function T.tick(f,why,now,face)
             A.say(target.name,("%.0f yd"):format(left),"")
             return
         end
-        if arrived and target then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or target.here or target.needs or "Shift+right-click to skip it");return end
+        if arrived and target then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or target.needs or "Shift+right-click to skip it");return end
         angle,left=hold(now)
         local blocked=ns.RouteBook.blocked()
         if angle and target and not blocked then
@@ -615,7 +705,7 @@ function T.tick(f,why,now,face)
     local far=sqrt((stop.x-f.x)^2+(stop.y-f.y)^2)
     if far<7 and math.abs(stop.z-f.z)<6 then arrived=true elseif far>12 then arrived=nil end
     if g.done and not arrived and now-planned>2.5 then plan(id,f,now);return end
-    if arrived then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or target.here or target.needs or "Shift+right-click to skip it");return end
+    if arrived then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or target.needs or "Shift+right-click to skip it");return end
     local x,y=g.x-f.x,g.y-f.y
     local how=g.lost and "back" or g.gap and "gap" or "route"
     if g.lost then last=nil elseif face then last={t=now,face=face,left=max(far,g.left)};walked,coastAt=0,now end
@@ -626,7 +716,7 @@ function T.tick(f,why,now,face)
     elseif angle then A.aim(angle,how,true)
     else A.lose() end
     A.say(target.name,("%.0f yd"):format(max(far,g.left)),g.lost and "Back to the route" or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and "Unrecorded stretch, check the map"
-        or not face and not angle and "Walk forward" or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or target.needs or "")
+        or not face and not angle and "Walk forward" or jump(id) or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or target.needs or "")
 end
 
 -- Boss screen -------------------------------------------------------------
@@ -647,7 +737,7 @@ local SAMPLE=289
 -- Clicking a portrait targets the boss, which only a secure button may do. That
 -- makes the whole screen protected: it cannot move, resize or hide in combat.
 local function locked() return InCombatLockdown and InCombatLockdown() and true or false end
-local frame,titleText,status,foot,go,wait,rule,rareText,purse
+local frame,titleText,status,foot,go,wait,rule,rareText,purse,skipButton
 local extras
 local function font(parent,size,r,g,b)
     local t=parent:CreateFontString(nil,"OVERLAY","GameFontNormal")
@@ -927,6 +1017,27 @@ local function build()
         else P.sure=GetTime()+5;P.say("Click again to start a new run",1,.82,.25) end
         P.refresh()
     end)
+    -- Full clear or skip run, where the dungeon has one.
+    skipButton=button(frame,"Skip run",WIDE-PAD*2);skipButton:SetHeight(20);skipButton:Hide()
+    skipButton:SetScript("OnClick",function()
+        local id=ns.RouteBook.here()
+        if P.sample or not id then return end
+        local on=not T.skipRun(id)
+        T.setSkip(id,on)
+        P.say(on and "Skip run: needs Aspect of the Pack" or "Full clear",.4,1,.5)
+        P.refresh()
+    end)
+    skipButton:SetScript("OnEnter",function(self)
+        local id=ns.RouteBook.here()
+        local s=id and T.canSkip(id)
+        if P.sample or not s then return end
+        tip(self);GameTooltip:SetText("Skip run",1,.82,.25)
+        GameTooltip:AddLine("Only "..table.concat(s.bosses," and ")..", over a jump onto the ledge below the last boss.",1,1,1,true)
+        GameTooltip:AddLine("Needs a Hunter with "..s.need..", or you cannot make the jump.",1,.6,.45,true)
+        GameTooltip:AddLine(T.skipRun(id) and "On. Click for the full clear." or "Off. Click to switch it on.",.7,.76,.85,true)
+        GameTooltip:Show()
+    end)
+    skipButton:SetScript("OnLeave",function() GameTooltip:Hide() end)
     extras={}
     for i,b in ipairs({wayOut,vaelan}) do
         local e=button(frame,b.name,WIDE-PAD*2)
@@ -1005,7 +1116,7 @@ local function arrange()
     local inner=WIDE-PAD*2
     frame:SetWidth(WIDE)
     titleText:SetWidth(WIDE-PAD-44)
-    status:SetWidth(inner);status.text:SetWidth(inner);go:SetWidth(inner)
+    status:SetWidth(inner);status.text:SetWidth(inner);go:SetWidth(inner);skipButton:SetWidth(inner)
     local on=ForeverQOLDB.bossPanelInfo~=false
     for i,pair in ipairs(foot) do
         for k,t in ipairs(pair) do
@@ -1198,6 +1309,14 @@ function P.refresh()
         go:ClearAllPoints();go:SetPoint("TOPLEFT",PAD,y)
     end
     if P.done and not T.on then y=y-24 end
+    local can=not sample and T.canSkip(id)
+    if can then skipButton:SetText(T.skipRun(id) and "|cff66ff80Skip run: on|r" or "Skip run: off") end
+    if calm then
+        skipButton:SetShown(can and true or false)
+        skipButton:ClearAllPoints();skipButton:SetPoint("TOPLEFT",PAD,y)
+        P.skipRow=can and true or false
+    end
+    if P.skipRow then y=y-24 end
     local stops=sample and {wayOut} or T.stops(id)
     for i,e in ipairs(extras) do
         local b=e.stop

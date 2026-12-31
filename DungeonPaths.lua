@@ -74,7 +74,17 @@ local raw={
             {"146.6 -317 71,145 -323 71,145.5 -328.5 71.4,149 -333.5 71.6,152.5 -339 71.4,154.5 -346 71,154 -352.5 71,155 -359 71.4"},
             {"193.1 -303 76.7,193.5 -309 76.7,196.5 -315.5 76.7,200 -321.5 76.7,205 -325.5 76.8,209.5 -331 77,214 -335 77,219 -338 77"},
             {"193.1 -303 76.7,199.5 -306.5 76.6,205 -306.5 76.6,211 -304 76.7,217.5 -302.5 76.8,224.5 -301.5 76.9,231 -299 77"},
-            {"202.3 -289.3 77,200 -284.5 77,198 -279 77.4,196 -274 77.4,194 -269 77.6"}
+            {"202.3 -289.3 77,200 -284.5 77,198 -279 77.4,196 -274 77.4,194 -269 77.6"},
+            -- Past Warchief Rend Blackhand and The Beast: a jump from the corner of the
+            -- corridor up to the ledge below General Drakkisath's balcony, where he is
+            -- pulled down to. The jump needs Aspect of the Pack. Only used in skip mode.
+            skip={wing="ubrs",bosses={"Pyroguard Emberseer","General Drakkisath"},
+                jump={x=53,y=-237},buff=13159,need="Aspect of the Pack",
+                -- Recordings of the skip stay out of here, so they cannot lead a normal run up.
+                zone={39,57,-286,-242,101.5},
+                here={["General Drakkisath"]="Pull him from the far end of the ledge"},
+                {"General Drakkisath","72 -252 95,66 -250 96.5,61 -247.5 97.5,57 -244.5 98.5,54 -240 100,53 -237 101,~47.5 -247 105,48 -252 105.8,48 -257 106"},
+                {"48 -257 106,48 -262 106,47.7 -267 106,47.4 -272 106,47.4 -277.8 105.8"}}
         },
     },
     [230]={name="Blackrock Depths",
@@ -152,6 +162,10 @@ local function build(legs)
         if leg[2] then path[#path].label=leg[1] end
     end
     if legs.more then path.more=build(legs.more) end
+    if legs.skip then
+        path.skip=build(legs.skip)
+        for _,key in ipairs({"wing","bosses","jump","buff","need","zone","here"}) do path.skip[key]=legs.skip[key] end
+    end
     return path
 end
 for id,legs in pairs(raw) do ns.RoutePaths[id]=build(legs) end
