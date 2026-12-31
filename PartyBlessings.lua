@@ -30,12 +30,51 @@ display:SetClampedToScreen(true)
 display:EnableMouse(true)
 display:RegisterForDrag("LeftButton")
 local moving=false
+local docked
+local function geometry(object,name)
+    local ok,value=pcall(object[name],object)
+    if ok and (not issecretvalue or not issecretvalue(value)) and type(value)=="number" then return value end
+end
+-- How far the FQ bar reaches down from the top of the screen, 0 without the bar.
+local function barDepth()
+    local bar=ForeverQOLStatusBar
+    if not bar or not bar:IsShown() then return 0 end
+    return bar.depth or geometry(bar,"GetHeight") or 0
+end
+-- On the bar, or so close below it that the two get in each other's way.
+local function touchesBar()
+    local depth=barDepth()
+    if depth==0 then return false end
+    local bar=ForeverQOLStatusBar
+    local top,left,right=geometry(display,"GetTop"),geometry(display,"GetLeft"),geometry(display,"GetRight")
+    local barTop,barLeft,barRight=geometry(bar,"GetTop"),geometry(bar,"GetLeft"),geometry(bar,"GetRight")
+    if not (top and left and right and barTop and barLeft and barRight) then return false end
+    return top>barTop-depth-24 and right>barLeft and left<barRight
+end
+-- Dropped on or right below the bar the reminder hangs under it, centred, and
+-- follows when rows are added to the bar. Anywhere else it stays where it is.
+local function place()
+    if moving or not ForeverQOLDB then return end
+    local saved=ForeverQOLDB.blessingReminderPosition
+    if not (saved and saved.dock) then
+        docked=nil
+        if not touchesBar() then return end
+        saved={point="TOP",relativePoint="TOP",x=0,y=-32,dock=true}
+        ForeverQOLDB.blessingReminderPosition=saved
+    end
+    local offset=barDepth()+8
+    if docked==offset then return end
+    docked=offset
+    display:ClearAllPoints(); display:SetPoint("TOP",UIParent,"TOP",0,-offset)
+end
 local function stopMoving()
     if not moving then return end
     display:StopMovingOrSizing(); moving=false
     if ForeverQOLDB then
         local point,_,relativePoint,x,y=display:GetPoint()
         ForeverQOLDB.blessingReminderPosition={point=point,relativePoint=relativePoint,x=x,y=y}
+        docked=nil
+        place()
     end
 end
 display:SetScript("OnDragStart",function()
@@ -601,6 +640,7 @@ local function refresh()
         local extra=buffs and (14+spells:GetStringWidth()) or 0
         display:SetSize(math.ceil(label:GetStringWidth()+extra)+12,math.ceil(label:GetStringHeight())+8)
         display:Show()
+        place()
     else display:Hide() end
 end
 ForeverQOLTogglePartyBlessings=function()

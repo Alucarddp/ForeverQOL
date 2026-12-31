@@ -955,10 +955,13 @@ local function refresh()
     if petXP then
         petRow.petXP,petRow.petCap=petXP,petCap
         petRow:SetHeight(sizes.xp)
-        drawRow(petRow,"",petXP,petCap,height+1/scale)
+        height=drawRow(petRow,"",petXP,petCap,height+1/scale)
     else
         petRow:Hide()
     end
+    if repRow:IsShown() then height=math.max(height,sizes.height+repBadge:GetHeight()) end
+    -- How far the bar and the rows under it reach down, for whatever sits below.
+    bar.depth=height
     syncGuideMark()
     syncNativeBars()
     if items.money~=false then

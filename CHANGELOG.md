@@ -1,3 +1,7 @@
+# 0.1.421 - Buff reminder below the FQ bar
+
+- The missing buff reminder no longer gets stuck behind the FQ bar. On the bar or right below it, it hangs centred under the bar and moves down when the bar shows XP, reputation or pet rows. Shift-drag it further away to keep it anywhere else.
+
 # 0.1.420 - Nearby players first
 
 - Group finder: players at the dungeon are at the top of the list and players elsewhere at the bottom. Within each, tanks and healers still come first. Groups are sorted the same way by the place of their leader.
