@@ -1,3 +1,7 @@
+# 0.1.419 - Zones next to Zul'Farrak
+
+- Group finder: Un'Goro Crater and Thousand Needles are green for Zul'Farrak, like Tanaris.
+
 # 0.1.418 - Plaguelands count as close enough
 
 - Group finder: Eastern Plaguelands is green for Scholomance, and Western Plaguelands is green for Stratholme.

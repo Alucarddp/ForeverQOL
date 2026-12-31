@@ -61,6 +61,7 @@ do
         ["Blackrock Depths"]=rock,["Lower Blackrock Spire"]=rock,["Upper Blackrock Spire"]=rock,
         ["Scholomance"]={"Caer Darrow","Eastern Plaguelands"},
         ["Stratholme"]={"Western Plaguelands"},
+        ["Zul'Farrak"]={"Un'Goro Crater","Thousand Needles"},
         ["The Temple of Atal'Hakkar"]={"Sunken Temple"},
         ["The Stockade"]={"Stormwind","Stormwind Stockade"},
         ["Ruins of Lordaeron"]={"Tirisfal Glades"},
