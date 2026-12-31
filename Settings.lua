@@ -548,7 +548,7 @@ local function byBlessing(parent,page,resize)
         {"SHAMAN","Shaman"},{"MAGE","Mage"},{"WARLOCK","Warlock"},{"DRUID","Druid"},
         {"PALADIN","Holy Paladin","Spell_Holy_HolyBolt"},{"PRIEST","Shadow Priest","Spell_Shadow_Shadowform"},
         {"SHAMAN","Shaman DPS","Spell_Nature_LightningShield"},{"DRUID","Druid DPS: Feral, Balance","Ability_Druid_CatForm"}}
-    local SIZE,GAP,LEFT,PER=26,4,104,7
+    local SIZE,GAP,LEFT,PER=26,4,104,5
     local order={"might","wisdom","kings","off","auto"}
     -- The blessing someone ends up with, and whether that was chosen for them.
     local function value(tile)
@@ -685,15 +685,17 @@ local function byBlessing(parent,page,resize)
             if on then
                 shown=shown+1
                 local rows=math.max(1,math.ceil(#list/PER))
+                -- More than fit on one line are spread evenly: 7 become 4 and 3.
+                local per=math.max(1,math.ceil(#list/rows))
                 local high=rows*(SIZE+GAP)+GAP
                 line.top,line.high=y,high
                 line.glow:ClearAllPoints(); line.glow:SetPoint("TOPLEFT",10,y); line.glow:SetSize(313,high)
                 line.back:ClearAllPoints(); line.back:SetPoint("TOPLEFT",10,y); line.back:SetSize(313,high)
-                line.icon:ClearAllPoints(); line.icon:SetPoint("TOPLEFT",16,y-7)
-                line.name:ClearAllPoints(); line.name:SetPoint("TOPLEFT",42,y-11)
+                line.icon:ClearAllPoints(); line.icon:SetPoint("TOPLEFT",16,y-(high-20)/2)
+                line.name:ClearAllPoints(); line.name:SetPoint("TOPLEFT",42,y-(high-12)/2)
                 for n,tile in ipairs(list) do
                     tile.button:ClearAllPoints()
-                    tile.button:SetPoint("TOPLEFT",LEFT+(n-1)%PER*(SIZE+GAP),y-GAP-math.floor((n-1)/PER)*(SIZE+GAP))
+                    tile.button:SetPoint("TOPLEFT",LEFT+(n-1)%per*(SIZE+GAP),y-GAP-math.floor((n-1)/per)*(SIZE+GAP))
                 end
                 y=y-high
             end

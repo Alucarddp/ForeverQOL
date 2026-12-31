@@ -1,3 +1,7 @@
+# 0.1.434 - Two lines for a full blessing
+
+- By blessing style: a blessing with more than five classes now uses two lines.
+
 # 0.1.433 - Drag blessings
 
 - In the By blessing style you can drag a class to another blessing. Skip and Auto show up while you drag. Clicking still works.
