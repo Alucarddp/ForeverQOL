@@ -826,7 +826,19 @@ local function dungeonPage(p,features,y)
         option("Mark a clicked boss with a skull",on("bossSkull"),function(v) panel.set("skull",v) end,"Only outside combat, and only when the boss is in range."),
         option("Lock the boss screen in place",function() return ForeverQOLDB.bossPanelLocked==true end,function(v) panel.set("locked",v or nil) end,"The boss screen can no longer be dragged or sized."),
     }) do switch(c,entry,14+((i-1)%2)*375,-83-math.floor((i-1)/2)*40,p) end
-    action(c,"Reset boss screen",16,-164,190,function() panel.reset() end,p)
+    local reset=action(c,"Reset boss screen",16,-164,190,function() panel.reset() end,p)
+    -- The real one, after it was closed by its cross.
+    local again=action(c,"Close boss screen",220,-164,190,function() panel.toggle() end,p)
+    -- Not in the list that switches every button on after a fight: this one needs a dungeon.
+    p.buttons[#p.buttons]=nil
+    local note=text(c,"",424,-168,330,"GameFontHighlightSmall"); note:SetTextColor(.68,.79,.91)
+    chain(reset,again); note:ClearAllPoints(); note:SetPoint("LEFT",again,"RIGHT",14,0)
+    p.updates[#p.updates+1]=function()
+        local inside=panel.here()
+        again:SetText(inside and panel.isShown() and "Close boss screen" or "Open boss screen")
+        again:SetEnabled(inside and not combat())
+        note:SetText(inside and "Also: Shift + right-click the loot rolls dice." or "Works in a dungeon with a boss screen.")
+    end
 end
 local function buildPage(name)
     local p={updates={},buttons={},fixedButtons=name=="Character Export" or name=="FQ Upgrades"}

@@ -1,4 +1,5 @@
 -- Read the native group loot history. The panel never submits rolls.
+local _,ns=...
 local events=CreateFrame("Frame")
 local window,scroll,scrollbar,body,empty,toggle
 local expanded,refreshPending,resizing
@@ -484,9 +485,14 @@ local function build()
     toggle:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2")
     -- Right-click: who gets which blessing or buff, for classes that have them.
     local function buffs() return ForeverQOLBuffClass and ForeverQOLBuffClass() and ForeverQOLOpenMiniAssignments end
+    -- With Shift: the boss screen, in a dungeon that has one.
+    local function bosses() return ns.DungeonPanel and ns.DungeonPanel.here and ns.DungeonPanel.here() end
     toggle:RegisterForClicks("LeftButtonUp","RightButtonUp")
     toggle:SetScript("OnClick",function(_,mouse)
-        if IsShiftKeyDown() then return end
+        if IsShiftKeyDown() then
+            if mouse=="RightButton" and bosses() then ns.DungeonPanel.toggle() end
+            return
+        end
         if mouse=="RightButton" then
             if not buffs() then return end
             local open=ForeverQOLMiniAssignments
@@ -500,6 +506,7 @@ local function build()
         GameTooltip:SetText("Forever QOL",1,.82,.25)
         GameTooltip:AddLine(window:IsShown() and "Left-click: hide Loot Rolls" or "Left-click: open Loot Rolls",1,1,1)
         if buffs() then GameTooltip:AddLine("Right-click: class buff assignments",1,1,1) end
+        if bosses() then GameTooltip:AddLine(ns.DungeonPanel.isShown() and "Shift + right-click: hide the boss screen" or "Shift + right-click: open the boss screen",1,1,1) end
         GameTooltip:AddLine("Shift + left-drag to move",.75,.8,.9)
         GameTooltip:Show()
     end)

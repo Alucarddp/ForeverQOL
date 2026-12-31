@@ -1,3 +1,7 @@
+# 0.1.441 - Open the boss screen again
+
+- Closed the boss screen? Shift + right-click the loot rolls dice in a dungeon to open or close it, or use the new button on the Dungeons page of the settings.
+
 # 0.1.440 - Straight to any boss
 
 - Double-click a boss and the arrow takes the shortest way there, over every known short cut. After that boss it goes on from there and leaves out the ones you went past. Start route brings them back.

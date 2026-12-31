@@ -1282,10 +1282,7 @@ routeCommand=function(cmd)
     local setting=cmd:match("^arrow%s*(.*)$")
     if setting then Arrow.option(setting);return end
     if cmd=="bosses" and ns.DungeonPanel then
-        -- Outside a dungeon this opens an example, to set up its place and look.
-        if not here or not ns.DungeonTour.list(here) then ns.DungeonPanel.flip();return end
-        if panelShown() then ns.DungeonPanel.hide() else ns.DungeonPanel.show(true) end
-        return
+        ns.DungeonPanel.toggle();return
     end
     local size=tonumber(cmd:match("^bosses%s+([%d%.]+)$"))
     if size and ns.DungeonPanel then ns.DungeonPanel.resize(size);print("FQ Routes - Boss screen size "..size);return end

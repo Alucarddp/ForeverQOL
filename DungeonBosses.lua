@@ -1314,7 +1314,7 @@ local function build()
         GameTooltip:Show()
     end)
     again:SetScript("OnLeave",function(self) self.over=nil;P.refresh();GameTooltip:Hide() end)
-    x:SetScript("OnClick",function() if P.sample then P.preview(false);return end;P.closed=ns.RouteBook.here() or true;P.hide();print("FQ Routes - /fqroute bosses shows this screen again."..(T.on and " /fqroute arrow off stops the arrow." or "")) end)
+    x:SetScript("OnClick",function() if P.sample then P.preview(false);return end;P.closed=ns.RouteBook.here() or true;P.hide();print("FQ Routes - Shift + right-click the loot rolls dice or type /fqroute bosses to open this screen again."..(T.on and " /fqroute arrow off stops the arrow." or "")) end)
     status=CreateFrame("Button",nil,frame);status:SetSize(WIDE-PAD*2,14)
     status.text=font(status,10,.75,.75,.75);status.text:SetPoint("LEFT");status.text:SetWidth(WIDE-PAD*2);status.text:SetJustifyH("LEFT")
     status:SetScript("OnClick",function() if not P.sample then ns.RouteBook.controls() end end)
@@ -1483,6 +1483,17 @@ function P.preview(on)
     P.refresh()
 end
 function P.flip() if frame and frame:IsShown() then P.hide() else P.preview(true) end end
+-- Opens or closes the screen by hand. Outside a dungeon this is the example, to set up
+-- its place and look.
+function P.here() local id=ns.RouteBook.here();return id and T.list(id) and true or false end
+function P.toggle()
+    if not P.here() then P.flip()
+    elseif P.isShown() then P.hide()
+    else
+        P.show(true)
+        if locked() then print("FQ Routes - The boss screen opens after combat.") end
+    end
+end
 -- The switches and choices of the settings page.
 local keys={columns="bossPanelColumns",info="bossPanelInfo",numbers="bossPanelNumbers",locked="bossPanelLocked",skull="bossSkull"}
 function P.set(key,v)
