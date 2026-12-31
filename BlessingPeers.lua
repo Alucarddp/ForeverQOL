@@ -9,7 +9,7 @@ local selected,lastPlan,lastRequest,channel
 local frame=CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
 frame:SetSize(308,346)
 frame:SetPoint("RIGHT",UIParent,"RIGHT",-100,0)
-frame:SetClampedToScreen(true)
+frame:SetClampedToScreen(true); frame:SetToplevel(true)
 ForeverQOLStyleSettingsPanel(frame)
 frame:Hide()
 local handle=CreateFrame("Frame",nil,frame)

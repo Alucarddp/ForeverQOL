@@ -187,7 +187,7 @@ end
 local function create()
     if panel then return end
     panel=CreateFrame("Frame","ForeverQOLMerchantReagents",UIParent,"BackdropTemplate")
-    panel:SetSize(320,110); panel:SetPoint("TOPLEFT",MerchantFrame,"BOTTOMLEFT",16,-30)
+    panel:SetToplevel(true); panel:SetSize(320,110); panel:SetPoint("TOPLEFT",MerchantFrame,"BOTTOMLEFT",16,-30)
     panel:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=12})
     panel:SetBackdropColor(.063,.093,.14,.99)
     panel:SetBackdropBorderColor(.42,.55,.68,1)

@@ -905,7 +905,7 @@ local function refresh() publish(); redraw() end
 local function build()
     window=CreateFrame("Frame","ForeverQOLDungeonUpgrades",UIParent,"BasicFrameTemplate")
     U.decorate(window)
-    window:SetSize(750,450); window:SetPoint("CENTER"); window:SetFrameStrata("DIALOG")
+    window:SetSize(750,450); window:SetPoint("CENTER"); window:SetFrameStrata("DIALOG"); window:SetToplevel(true)
     window:SetMovable(true); window:EnableMouse(true); window:RegisterForDrag("LeftButton")
     window:SetScript("OnDragStart",window.StartMoving); window:SetScript("OnDragStop",window.StopMovingOrSizing)
     window:SetClampedToScreen(true); window.TitleText:SetText("Forever QOL - Dungeon upgrades")
@@ -1194,7 +1194,7 @@ end
 local function bossWindow()
     local f=CreateFrame("Frame","ForeverQOLBossLoot",UIParent,"BackdropTemplate")
     one.window=f
-    f:SetSize(292,200); f:SetFrameStrata("HIGH"); f:SetClampedToScreen(true); f:EnableMouse(true); f:EnableMouseWheel(true)
+    f:SetSize(292,200); f:SetFrameStrata("HIGH"); f:SetToplevel(true); f:SetClampedToScreen(true); f:EnableMouse(true); f:EnableMouseWheel(true)
     f:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
         tile=true,tileSize=16,edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
     f.title=bossText(label(f,11,-8,245,"GameFontNormal"),12); f.title:SetTextColor(1,.82,0)

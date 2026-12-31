@@ -1510,7 +1510,7 @@ end
 local function build()
     window=CreateFrame("Frame","ForeverQOLUpgradeFinder",UIParent,"BasicFrameTemplate")
     decorate(window)
-    window:SetSize(750,450); window:SetPoint("CENTER"); window:SetFrameStrata("DIALOG")
+    window:SetSize(750,450); window:SetPoint("CENTER"); window:SetFrameStrata("DIALOG"); window:SetToplevel(true)
     window:SetMovable(true); window:EnableMouse(true); window:RegisterForDrag("LeftButton")
     window:SetScript("OnDragStart",window.StartMoving); window:SetScript("OnDragStop",window.StopMovingOrSizing)
     window:SetClampedToScreen(true); window.TitleText:SetText("Forever QOL - Auction upgrades")
@@ -1799,7 +1799,7 @@ local function attachTab()
         for i=#UISpecialFrames,1,-1 do
             if UISpecialFrames[i]=="ForeverQOLUpgradeFinder" then table.remove(UISpecialFrames,i) end
         end
-        window:Hide()
+        window:Hide(); window:SetToplevel(false)
         window:SetParent(holder); window:ClearAllPoints(); window:SetAllPoints(holder)
         window:SetFrameStrata(ah:GetFrameStrata()); window:SetFrameLevel(holder:GetFrameLevel()+1)
         window:SetMovable(false); window:RegisterForDrag()
@@ -1832,7 +1832,7 @@ function ForeverQOLOpenUpgrades()
     if not window then build() end
     if holder and window:GetParent()==holder then
         window:Hide(); window:SetParent(UIParent); window:ClearAllPoints()
-        window:SetSize(750,450); window:SetPoint("CENTER"); window:SetFrameStrata("DIALOG")
+        window:SetSize(750,450); window:SetPoint("CENTER"); window:SetFrameStrata("DIALOG"); window:SetToplevel(true)
         window:SetMovable(true); window:RegisterForDrag("LeftButton"); window.TitleText:Show(); window.CloseButton:Show()
     end
     local listed=false

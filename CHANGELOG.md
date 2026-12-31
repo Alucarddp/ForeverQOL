@@ -1,3 +1,8 @@
+# 0.1.438 - Windows no longer mix
+
+- Fixed: icons of our windows could show on top of another window, such as Forever Dungeon Journal, while the rest was behind it. The window you open or click last now comes forward as a whole.
+- The loot rolls dice stays behind open windows.
+
 # 0.1.437 - Escape closes the buff assignments
 
 - Escape closes the buff assignments window. With its cog menu open, the first press closes the menu and the second the window.

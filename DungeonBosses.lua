@@ -904,7 +904,7 @@ local function buildAsk()
     ask:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
         tile=true,tileSize=16,edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
     ask:SetSize(196,140)
-    ask:SetFrameStrata("DIALOG");ask:EnableMouse(true);ask:SetClampedToScreen(true)
+    ask:SetFrameStrata("DIALOG");ask:SetToplevel(true);ask:EnableMouse(true);ask:SetClampedToScreen(true)
     ask:SetMovable(true);ask:RegisterForDrag("LeftButton")
     ask:SetScript("OnDragStart",ask.StartMoving)
     ask:SetScript("OnDragStop",function(self)
@@ -1254,7 +1254,7 @@ local function following() return T.on and T.manual~=wayOut and T.target()~=wayO
 local function build()
     measure()
     frame=CreateFrame("Frame","ForeverQOLDungeonPanel",UIParent,"BackdropTemplate")
-    frame:SetSize(WIDE,200);frame:SetFrameStrata("MEDIUM")
+    frame:SetSize(WIDE,200);frame:SetFrameStrata("MEDIUM");frame:SetToplevel(true)
     frame:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
         tile=true,tileSize=16,edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
     look()

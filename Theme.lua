@@ -227,6 +227,9 @@ function ForeverQOLStyleDialog(frame,width,height)
         frame.TitleText:SetWordWrap(false); frame.TitleText:SetMaxLines(1)
     end
     frame:SetClampedToScreen(true)
+    -- Comes forward as a whole when shown or clicked. Without this the parts of two
+    -- windows on the same layer mix: icons of one over the background of the other.
+    frame:SetToplevel(true)
     local function fit() ForeverQOLFitWindow(frame,width,height) end
     frame:HookScript("OnShow",fit)
     frame:RegisterEvent("UI_SCALE_CHANGED"); frame:RegisterEvent("DISPLAY_SIZE_CHANGED")
@@ -581,6 +584,7 @@ function ForeverQOLFloat(frame,key,title,o)
     end
     frame:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
         tile=true,tileSize=16,edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
+    frame:SetToplevel(true)
     frame:SetMovable(true); frame:SetClampedToScreen(true); frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart",function(self) if not still() then F.moving=true; self:StartMoving() end end)

@@ -413,7 +413,7 @@ local function build()
     if ForeverQOLValidPosition(position,true) then
         window:ClearAllPoints(); window:SetPoint(position[1],UIParent,position[2],position[3],position[4])
     end
-    window:SetFrameStrata("DIALOG"); window:SetClampedToScreen(true)
+    window:SetFrameStrata("DIALOG"); window:SetToplevel(true); window:SetClampedToScreen(true)
     window:SetMovable(true); window:EnableMouse(true); window:RegisterForDrag("LeftButton")
     window:SetResizable(true)
     window:SetResizeBounds(WINDOW_WIDTH,WINDOW_HEIGHT,MAX_WIDTH,MAX_HEIGHT)
@@ -466,8 +466,17 @@ local function build()
         local saved=prefs()
         if saved then saved.dicePosition={point,relative,x,y} end
     end)
-    toggle:SetFrameStrata("DIALOG")
-    toggle:SetFrameLevel(window:GetFrameLevel()+5)
+    -- On the title bar of the open window, which moves forward when clicked. With the
+    -- window closed the dice stays behind other windows.
+    local function follow()
+        if not window:IsShown() then toggle:SetFrameStrata("HIGH"); return end
+        local level=window:GetFrameLevel()+5
+        if toggle:GetFrameStrata()~="DIALOG" then toggle:SetFrameStrata("DIALOG") end
+        if toggle:GetFrameLevel()~=level then toggle:SetFrameLevel(level) end
+    end
+    local watch=CreateFrame("Frame",nil,window)
+    watch:SetScript("OnUpdate",follow); watch:SetScript("OnShow",follow); watch:SetScript("OnHide",follow)
+    follow()
     ForeverQOLStyleSettingsPanel(toggle)
     local dice=toggle:CreateTexture(nil,"ARTWORK")
     dice:SetSize(20,20); dice:SetPoint("CENTER")
