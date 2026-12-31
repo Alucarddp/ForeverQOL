@@ -1048,6 +1048,24 @@ local function freeSlot(list)
     for i,path in ipairs(list) do if #path==0 then return i end end
     return #list+1
 end
+-- A slot for this run. With all of them taken the weakest recording makes room.
+-- The one in use, the one chosen for playback and those with a name of their own stay.
+local function slotFor(list,most,key,label)
+    local index=freeSlot(list)
+    if index<=most then return index end
+    local worst,score
+    index=nil
+    for i,path in ipairs(list) do
+        local own=type(path.name)=="string" and not (path.name:sub(1,#label)==label and path.name:sub(#label+1):match("^ %d+$"))
+        if i~=ForeverQOLDB[key.."RouteIndex"] and i~=ForeverQOLDB[key.."PlaybackIndex"] and not own then
+            local solid,gaps=ns.RouteFollow.quality(path)
+            score=solid-2*gaps
+            for _,q in ipairs(path) do if q.label then score=score+200 end end
+            if not worst or score<worst then worst,index=score,i end
+        end
+    end
+    return index
+end
 local function beginAuto(once)
     local id=instance()
     local base=ensure(id)
@@ -1055,18 +1073,9 @@ local function beginAuto(once)
     local enabled=ForeverQOLDB[base.."AutoRecord"]
     if not once and (enabled==false or (id==34 and not enabled)) then return end
     open(id,detect(id))
-    local index=freeSlot(routes)
-    if index>8 and base=="map"..id then
-        -- Dungeons that file themselves keep their best eight recordings.
-        local worst
-        for i,path in ipairs(routes) do
-            local solid,gaps=ns.RouteFollow.quality(path)
-            local score=solid-2*gaps
-            for _,q in ipairs(path) do if q.label then score=score+200 end end
-            if not worst or score<worst then worst,index=score,i end
-        end
-    end
-    if index>maxRoutes then
+    -- Dungeons that file themselves keep their best eight recordings.
+    local index=slotFor(routes,base=="map"..id and 8 or maxRoutes,book,title)
+    if not index then
         print("FQ Routes - All "..maxRoutes.." "..title.." slots are full. Clear an unwanted route in Edit to record again.")
         hud:Hide()
         return
@@ -1089,8 +1098,8 @@ local function assignWing(key)
     if not auto or key==book or books[key][1]~=dungeon then return end
     local db=ForeverQOLDB
     local list=db[key.."Routes"] or {{name=books[key][2].." 1"}}
-    local n=freeSlot(list)
-    if n>maxRoutes then if not chosen then print("FQ Routes - Wing full. Still recording "..title) end;return end
+    local n=slotFor(list,maxRoutes,key,books[key][2])
+    if not n then if not chosen then print("FQ Routes - Wing full. Still recording "..title) end;return end
     if routes[auto.index]==r then
         routes[auto.index]={name=title.." "..auto.index}
         db[indexKey]=auto.previous
@@ -1231,7 +1240,12 @@ ns.RouteBook={
         hud:Hide()
     end,
     status=function()
-        if mode~="record" then return "Not recording. Click for controls.",false end
+        if mode~="record" then
+            local log=ns.DungeonLog
+            if log and log.on() then return "Combat log on, this run is saved",false end
+            if log and ForeverQOLDB.dungeonLog then return "Combat log is off. Click to start",true end
+            return "Not recording. Click for controls.",false
+        end
         if latest then return ("Recording this run, %d points"):format(#r),false end
         local blocked=ns.RouteBook.blocked()
         if blocked then return blocked..". Click to clear",true end
@@ -1243,6 +1257,7 @@ ns.RouteBook={
     controls=function()
         local id=instance()
         if not id or not defaultKey[id] then return end
+        if mode~="record" and ns.DungeonLog and ForeverQOLDB.dungeonLog and not ns.DungeonLog.on() then ns.DungeonLog.update();return end
         if ns.RouteBook.blocked() then
             if InCombatLockdown() then print("FQ Routes - Clear it after the fight.");return end
             if C_SuperTrack.ClearAllSuperTracked then pcall(C_SuperTrack.ClearAllSuperTracked)

@@ -1247,7 +1247,10 @@ local function build()
     status:SetScript("OnEnter",function(self)
         if P.sample then return end
         tip(self);GameTooltip:SetText("Route recording",1,.82,.25)
-        GameTooltip:AddLine(ns.RouteBook.blocked() and "Something else is tracked on the map, and the recorder needs that marker. Click to clear it." or "Click for the recording controls.",1,1,1,true);GameTooltip:Show()
+        GameTooltip:AddLine(ns.RouteBook.blocked() and "Something else is tracked on the map, and the recorder needs that marker. Click to clear it." or "Click for the recording controls.",1,1,1,true)
+        if ns.DungeonLog.on() then GameTooltip:AddLine("Combat log is on: this run is saved in the Logs folder.",.4,1,.5,true)
+        else GameTooltip:AddLine("Combat log is off.",1,.6,.45,true) end
+        GameTooltip:Show()
     end)
     status:SetScript("OnLeave",function() GameTooltip:Hide() end)
     -- Only there once every boss on the route is dead.
@@ -1621,6 +1624,7 @@ end
 local L={}
 ns.DungeonLog=L
 local function logging() return read(LoggingCombat)==true end
+L.on=logging
 local function start(try)
     if not ForeverQOLDB.dungeonLog or not ns.RouteBook.here() or not T.list(ns.RouteBook.here()) then return end
     if logging() then

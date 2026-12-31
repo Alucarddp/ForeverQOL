@@ -1,3 +1,8 @@
+# 0.1.425 - Every run is recorded again
+
+- Fixed: route recording silently stopped in dungeons where all 20 slots were taken. The weakest recording now makes room for the new run. The route in use, the one chosen for playback and routes you named yourself are never replaced.
+- The line at the bottom of the boss screen says whether the combat log is on. Hover it for both kinds of recording. If the log should be running and is not, a click starts it.
+
 # 0.1.424 - Menu beside the boss screen
 
 - The cog menu of the boss screen opens beside it instead of on top, so you see what the background and size sliders do.
