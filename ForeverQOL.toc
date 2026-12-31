@@ -3,7 +3,7 @@
 ## IconTexture: Interface\AddOns\ForeverQOL\Textures\FQLogo.blp
 ## Notes: WoW Forever travel timers, bags, buffing, professions, tooltips and quality-of-life settings.
 ## Author: Alucarddp
-## Version: 0.1.428
+## Version: 0.1.429
 ## X-BugReport-URL: https://github.com/Alucarddp/ForeverQOL/issues/new/choose
 ## OptionalDeps: Blizzard_AuraContainer
 ## SavedVariables: ForeverQOLDB, ForeverQOLBagsDB, ForeverQOLFileExports, ForeverQOLStockadeCapture, ForeverQOLPerformanceRun

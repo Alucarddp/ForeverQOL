@@ -473,13 +473,25 @@ local function build()
     dice:SetSize(20,20); dice:SetPoint("CENTER")
     dice:SetTexture(rollMarks.Need[1])
     toggle:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2")
-    toggle:SetScript("OnClick",function()
-        if not IsShiftKeyDown() then toggleWindow() end
+    -- Right-click: who gets which blessing or buff, for classes that have them.
+    local function buffs() return ForeverQOLBuffClass and ForeverQOLBuffClass() and ForeverQOLOpenMiniAssignments end
+    toggle:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    toggle:SetScript("OnClick",function(_,mouse)
+        if IsShiftKeyDown() then return end
+        if mouse=="RightButton" then
+            if not buffs() then return end
+            local open=ForeverQOLMiniAssignments
+            if open and open:IsShown() then open:Hide() else ForeverQOLOpenMiniAssignments() end
+            return
+        end
+        toggleWindow()
     end)
     toggle:SetScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_TOP")
-        GameTooltip:SetText(window:IsShown() and "Hide Loot Rolls" or "Open Loot Rolls")
-        GameTooltip:AddLine("Shift + left-drag to move",1,1,1)
+        GameTooltip:SetText("Forever QOL",1,.82,.25)
+        GameTooltip:AddLine(window:IsShown() and "Left-click: hide Loot Rolls" or "Left-click: open Loot Rolls",1,1,1)
+        if buffs() then GameTooltip:AddLine("Right-click: class buff assignments",1,1,1) end
+        GameTooltip:AddLine("Shift + left-drag to move",.75,.8,.9)
         GameTooltip:Show()
     end)
     toggle:SetScript("OnLeave",function() GameTooltip:Hide() end)

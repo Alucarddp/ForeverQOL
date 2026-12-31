@@ -1,3 +1,7 @@
+# 0.1.429 - Assignments on the dice button
+
+- Right-click the dice button to open or close the class buff assignments, for classes that have them. Left-click still opens Loot Rolls.
+
 # 0.1.428 - Pick a run and go
 
 - Blackrock Spire: picking LBRS, UBRS or the skip run starts the arrow right away, in the question at the door and in the cog menu. Stop route puts it away.
