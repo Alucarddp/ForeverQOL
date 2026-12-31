@@ -1192,6 +1192,8 @@ local function restart()
     else P.sure=GetTime()+5;P.say("Click again to start a new run",1,.82,.25) end
     P.refresh()
 end
+-- The arrow leads past the bosses. On the way to the exit it does not.
+local function following() return T.on and T.manual~=wayOut and T.target()~=wayOut or false end
 local function build()
     measure()
     frame=CreateFrame("Frame","ForeverQOLDungeonPanel",UIParent,"BackdropTemplate")
@@ -1242,6 +1244,19 @@ local function build()
     -- Only there once every boss on the route is dead.
     go=CreateFrame("Button",nil,frame,"UIPanelButtonTemplate");go:SetSize(WIDE-PAD*2,20);go:SetText("Start a new run");go:Hide()
     go:SetScript("OnClick",restart)
+    P.lead=button(frame,"Start route",(WIDE-PAD*2-4)/2);P.lead:SetHeight(20)
+    P.lead:SetScript("OnClick",function()
+        if P.sample then P.say("This is only an example",.75,.78,.86);return end
+        if following() then T.stop() else T.start() end
+        P.refresh()
+    end)
+    P.lead:SetScript("OnEnter",function(self)
+        tip(self);GameTooltip:SetText(following() and "Stop route" or "Start route",1,.82,.25)
+        GameTooltip:AddLine(following() and "Puts the arrow away." or "The arrow leads you from boss to boss, in the order of the numbers.",1,1,1,true)
+        GameTooltip:AddLine("Double-click a boss to go to that one first.",.7,.76,.85,true)
+        GameTooltip:Show()
+    end)
+    P.lead:SetScript("OnLeave",function() GameTooltip:Hide() end)
     extras={}
     for i,b in ipairs({wayOut,vaelan}) do
         local e=button(frame,b.label or b.name,WIDE-PAD*2)
@@ -1267,6 +1282,11 @@ local function build()
             GameTooltip:Show()
         end)
         e:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    end
+    -- Half as wide as other buttons, so the words get nearly all of it.
+    for _,half in ipairs({P.lead,extras[1]}) do
+        local words=half:GetFontString()
+        if words then words:ClearAllPoints();words:SetPoint("LEFT",2,0);words:SetPoint("RIGHT",-2,0) end
     end
     foot={}
     for i,name in ipairs({"Time","Bosses","Gold"}) do
@@ -1525,7 +1545,11 @@ function P.refresh()
     end
     if P.done and not T.on then y=y-24 end
     local stops=sample and {wayOut} or T.stops(id)
-    for i,e in ipairs(extras) do
+    -- Route and exit share a row. Vaelan, where he is, has the one below.
+    local half=(WIDE-PAD*2-4)/2
+    P.lead:SetText(following() and "Stop route" or "Start route")
+    if calm then P.lead:SetWidth(half);P.lead:ClearAllPoints();P.lead:SetPoint("TOPLEFT",PAD,y) end
+    for _,e in ipairs(extras) do
         local b=e.stop
         local on=b==wayOut or stops[1]==b
         local mark=""
@@ -1535,12 +1559,12 @@ function P.refresh()
         end
         e:SetText((T.target()==b and "|cffffd84a> |r" or "")..mark..(b.label or b.name))
         if calm then
-            local half=stops[2] and (WIDE-PAD*2-4)/2 or WIDE-PAD*2
-            e:SetShown(on);e:SetWidth(half)
-            e:ClearAllPoints();e:SetPoint("TOPLEFT",PAD+(i-1)*(half+4),y)
+            local exit=b==wayOut
+            e:SetShown(on);e:SetWidth(exit and half or WIDE-PAD*2)
+            e:ClearAllPoints();e:SetPoint("TOPLEFT",exit and PAD+half+4 or PAD,exit and y or y-24)
         end
     end
-    y=y-24
+    y=y-(stops[2] and 48 or 24)
     if calm then status:ClearAllPoints();status:SetPoint("TOPLEFT",PAD,y) end
     local note,bad
     if sample then note="Made-up progress, only to try the look" else note,bad=ns.RouteBook.status() end

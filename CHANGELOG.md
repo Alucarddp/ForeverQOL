@@ -1,3 +1,7 @@
+# 0.1.423 - Start the route from the boss screen
+
+- New button Start route on the boss screen, beside Find exit. The arrow leads you from boss to boss. While it does, the button says Stop route.
+
 # 0.1.422 - Size the boss screen by its corner
 
 - Drag the bottom right corner of the boss screen to make it larger or smaller. The corner is hidden while the screen is locked in place.
