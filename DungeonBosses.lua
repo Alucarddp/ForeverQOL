@@ -178,11 +178,11 @@ local function learn(id,name)
 end
 -- A dungeon can have a skip run: fewer bosses, over a short cut that not every group
 -- can take. It is a mode of its own, so the normal route never leads there.
-local function skipLine(id,key)
+local function skipLine(id)
     local made=ns.RoutePaths and ns.RoutePaths[id]
     while made do
         local s=made.skip
-        if s and s.key==key then
+        if s then
             if not s.on then
                 s.on,s.notes={},{}
                 for _,name in ipairs(s.bosses) do s.on[norm(name)]=true end
@@ -196,17 +196,12 @@ end
 -- The skip run in use here, or nothing.
 function T.skipRun(id)
     local on=ForeverQOLDB and ForeverQOLDB.skipRuns
-    on=type(on)=="table" and on[id]
-    -- true is how 0.1.438 and older noted the one of UBRS.
-    return on and skipLine(id,on==true and "skip" or on) or nil
+    return type(on)=="table" and on[id]==true and skipLine(id) or nil
 end
--- The ground that belongs to a skip run alone.
-local function skipZone(id)
-    local made=ns.RoutePaths and ns.RoutePaths[id]
-    while made do
-        if made.skip and made.skip.zone then return made.skip.zone end
-        made=made.more
-    end
+-- The short cut in use: that of the skip run, or for an arrow straight to its last boss
+-- with a Hunter in the group.
+function T.shortcut(id)
+    return T.skipRun(id) or T.on and T.manual and T.ledge and skipLine(id) or nil
 end
 local function skips(id)
     ForeverQOLDB.bossRoute=type(ForeverQOLDB.bossRoute)=="table" and ForeverQOLDB.bossRoute or {}
@@ -216,7 +211,7 @@ end
 function T.onRoute(id,b)
     local s=T.skipRun(id)
     if s and b.wing==s.wing then
-        local v=skips(id..s.key)[b.key]
+        local v=skips(id.."skip")[b.key]
         if v~=nil then return v end
         return s.on[b.key]==true
     end
@@ -226,7 +221,7 @@ function T.onRoute(id,b)
 end
 function T.toggle(id,b)
     local s=T.skipRun(id)
-    skips(s and b.wing==s.wing and id..s.key or id)[b.key]=not T.onRoute(id,b)
+    skips(s and b.wing==s.wing and id.."skip" or id)[b.key]=not T.onRoute(id,b)
     T.dirty,T.replan=true,true
 end
 -- Kills come from the gold log, which survives a reload, and from this visit.
@@ -397,8 +392,12 @@ local function apartFrom(paths,z)
     return out
 end
 -- The map of this dungeon, or nothing while the first one is being made.
+local mapCut
 local function graph(id)
     local now=GetTime()
+    local cut=T.shortcut(id)
+    -- Another set of ways: make the map anew.
+    if mapCut~=cut then mapCut=cut;map,mapID,mapAt,job=nil,nil,nil,nil end
     local have=mapID==id and map or nil
     if job and job.id==id or mapAt and mapAt>now or have and now-mapAt<20 then return have end
     local paths,current=ns.RouteBook.recordings(id)
@@ -407,23 +406,22 @@ local function graph(id)
     mapAt=now
     -- The recording in progress keeps growing, so join it in now and then only.
     if have and mapSize==size and (live-mapLive<40 and live>=mapLive or now-mapBuilt<60) then return have end
-    local zone,skipping=skipZone(id),T.skipRun(id)
+    local s,skipping=skipLine(id),cut
     job={id=id,size=size,live=live,run=coroutine.create(function()
-        if zone then paths=apartFrom(paths,zone) end
+        if s then paths=apartFrom(paths,s.zone) end
         if skipping then
             for _,link in ipairs(skipping.links) do paths[#paths+1]=link end
-            if #skipping>0 then paths[#paths+1]=skipping end
+            paths[#paths+1]=skipping
         end
         return join(id,paths)
     end)}
     worker:Show()
     return have
 end
--- key: which skip run, or nothing for the normal route.
-function T.setSkip(id,key)
-    if T.skipRun(id)==(key and skipLine(id,key) or nil) then return end
+function T.setSkip(id,on)
+    if not skipLine(id) or (T.skipRun(id)~=nil)==(on==true) then return end
     if type(ForeverQOLDB.skipRuns)~="table" then ForeverQOLDB.skipRuns={} end
-    ForeverQOLDB.skipRuns[id]=key
+    ForeverQOLDB.skipRuns[id]=on and true or nil
     -- Another set of ways: make the map anew.
     map,mapID,mapAt,job=nil,nil,nil,nil
     T.manual=nil
@@ -524,10 +522,19 @@ local function visit(id,f)
         end
     end
 end
+local remember
 local function nextBoss(id,f)
     if T.manual then
-        if not T.dead(id,T.manual) then return T.manual end
-        T.manual=nil
+        local b=T.manual
+        if not T.dead(id,b) then return b end
+        T.manual,T.ledge=nil,nil
+        -- Someone who went straight to a boss does not go back for the ones before it.
+        if not b.stop then
+            local order,at=T.order(id,f),nil
+            for i,o in ipairs(order) do if o==b then at=i end end
+            for i=1,(at or 1)-1 do T.passed=T.passed or {};T.passed[order[i].key]=true end
+            remember()
+        end
     end
     -- The forged seal goes to Vaelan first, he stands on the way in. The gems are
     -- complete after the last boss, so that visit comes at the end.
@@ -546,7 +553,7 @@ function T.active() return T.on==true end
 function T.target() return T.on and target or nil end
 -- The arrow comes back after a loading screen, as long as it is the same run.
 -- Switched off by hand, or with nothing left to do, it stays off.
-local function remember()
+function remember()
     local r,old=run(),ForeverQOLDB.arrowRun
     local uid=r and r.map==T.map and r.uid or type(old)=="table" and old.map==T.map and old.uid or nil
     local passed
@@ -581,7 +588,7 @@ end
 function T.stop(why)
     if not T.on then return end
     if why then ForeverQOLDB.arrowRun=nil else remember() end
-    T.on,T.manual,T.passed,guide,target,arrived=nil,nil,nil,nil,nil,nil
+    T.on,T.manual,T.ledge,T.passed,guide,target,arrived=nil,nil,nil,nil,nil,nil,nil
     last,held=nil,nil
     T.dirty=true
     ns.RouteArrow.close()
@@ -608,6 +615,8 @@ function T.start(b)
     -- Someone who sent Vaelan away does not want him after the next boss either.
     if b and T.passed then T.passed[b.key]=nil else T.passed=nil end
     T.on,T.manual,T.replan,T.dirty,T.map=true,b,true,true,id
+    local s=b and not b.stop and skipLine(id)
+    T.ledge=s and norm(s.last)==b.key and T.hunter() or nil
     remember()
     guide,target,arrived=nil,b,nil
     ns.RouteArrow.stop=function() T.off() end
@@ -634,13 +643,18 @@ local function plan(id,f,now)
     if b.stop then
         spots=g.ways[b.key]
         if not spots then T.stop("The way there is not known yet.");return end
+    elseif T.ledge and b==T.manual then
+        -- From the ledge or in his own hall, whichever is nearer.
+        for _,s in ipairs(g.stops) do if s.boss==b and not s.gap then spots[#spots+1]=s.node end end
     elseif g.at[b.key] then spots[1]=g.at[b.key].node end
     local path,length=ns.RouteGraph.path(g,f,spots)
     if not path then guide=nil;return end
     path[#path].label=b.name
     guide=ns.RouteFollow.new(path)
     guide.length=length
-    local s=T.skipRun(id)
+    local s,to=T.shortcut(id),path[#path]
+    local on=s and s[#s]
+    T.onLedge=on and (to.x-on.x)^2+(to.y-on.y)^2+(to.z-on.z)^2<9 or nil
     if s and s.jump then
         for _,p in ipairs(guide.path) do
             if (p.x-s.jump.x)^2+(p.y-s.jump.y)^2<4 then guide.jump=p.at;break end
@@ -701,7 +715,7 @@ local function advice(why)
 end
 -- What to know about the jump of a skip run, from a little before it.
 local function jump(id)
-    local s=guide and guide.jump and T.skipRun(id)
+    local s=guide and guide.jump and T.shortcut(id)
     local left=s and guide.joined and not guide.lost and guide.jump-guide.s
     if not left or left<-3 or left>70 then return end
     local ready=s.buff and C_UnitAuras and read(C_UnitAuras.GetPlayerAuraBySpellID,s.buff)~=nil
@@ -710,7 +724,7 @@ local function jump(id)
 end
 -- What to do at a boss once you are there.
 local function onSpot(b)
-    local s=T.skipRun(ns.RouteBook.here())
+    local s=T.onLedge and T.shortcut(ns.RouteBook.here())
     return s and s.notes[b.key] or b.here
 end
 -- What to do about a boss that is not always in the same place.
@@ -880,7 +894,6 @@ end
 -- apart. Ask once per run, and lead the arrow and file the recording accordingly.
 local runs={[229]={
     {key="lbrs",wing="lbrs",short="LBRS",last="Overlord Wyrmthalak",tip="From Highlord Omokk to Overlord Wyrmthalak."},
-    {key="lskip",wing="lbrs",short="LBRS skip run",last="Overlord Wyrmthalak",skip=true,tip="Straight to Overlord Wyrmthalak: off the long walkway into the lower city, past Highlord Omokk, War Master Voone and Shadow Hunter Vosh'gajin. Shift+right-click a boss to put it back on the route."},
     {key="ubrs",wing="ubrs",short="UBRS",last="General Drakkisath",tip="The full clear, from Pyroguard Emberseer to General Drakkisath."},
     {key="skip",wing="ubrs",short="UBRS skip run",last="General Drakkisath",skip=true,tip="Pyroguard Emberseer, Solakar Flamewreath, then a jump onto the ledge below General Drakkisath. Nobody makes that jump without Aspect of the Pack."}}}
 function T.choice(id)
@@ -893,7 +906,7 @@ function T.choose(id,key)
     ForeverQOLDB.runChoice=key and {map=id,key=key,uid=r and r.map==id and r.uid or nil} or nil
     local o=T.choice(id)
     ns.RouteBook.choose(o and o.wing)
-    T.setSkip(id,o and o.skip and o.key or nil)
+    T.setSkip(id,o~=nil and o.skip==true)
     T.manual=nil
     T.dirty,T.replan,P.stale,P.orderMap=true,true,true,nil
 end
@@ -910,12 +923,13 @@ local function hunter()
     end
     return false
 end
+T.hunter=hunter
 local function buildAsk()
     -- The same frame as the boss screen, and as small.
     ask=CreateFrame("Frame","ForeverQOLRunChoice",UIParent,"BackdropTemplate")
     ask:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
         tile=true,tileSize=16,edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
-    ask:SetSize(196,164)
+    ask:SetSize(196,140)
     ask:SetFrameStrata("DIALOG");ask:SetToplevel(true);ask:EnableMouse(true);ask:SetClampedToScreen(true)
     ask:SetMovable(true);ask:RegisterForDrag("LeftButton")
     ask:SetScript("OnDragStart",ask.StartMoving)
@@ -928,7 +942,7 @@ local function buildAsk()
     local x=CreateFrame("Button",nil,ask,"UIPanelCloseButton");x:SetSize(18,18);x:SetPoint("TOPRIGHT",-4,-4)
     x:SetScript("OnClick",function() ask.open=nil;ask:Hide() end)
     ask.rows={}
-    for i=1,4 do
+    for i=1,3 do
         local b=button(ask,"",196-PAD*2)
         b:SetHeight(20);b:SetPoint("TOPLEFT",PAD,-28-(i-1)*24)
         b:SetScript("OnClick",function(self)
@@ -945,7 +959,7 @@ local function buildAsk()
         b:SetScript("OnLeave",function() GameTooltip:Hide() end)
         ask.rows[i]=b
     end
-    ask.note=font(ask,10);ask.note:SetPoint("TOPLEFT",PAD,-125)
+    ask.note=font(ask,10);ask.note:SetPoint("TOPLEFT",PAD,-101)
     local never=CreateFrame("Button",nil,ask);never:SetSize(100,14);never:SetPoint("BOTTOMLEFT",PAD,8)
     never.text=font(never,10,.62,.68,.76);never.text:SetPoint("LEFT");never.text:SetText("Do not ask again")
     never:SetScript("OnEnter",function(self) self.text:SetTextColor(1,1,1) end)
@@ -959,7 +973,7 @@ local function buildAsk()
     function ask.update()
         if ask.map~=ns.RouteBook.here() then ask.open=nil;ask:Hide();return end
         local have=hunter()
-        ask.note:SetText(have and "Hunter in your group" or "UBRS skip: no Hunter here")
+        ask.note:SetText(have and "Hunter in your group" or "Skip run: no Hunter in your group")
         ask.note:SetTextColor(have and .45 or 1,have and 1 or .60,have and .55 or .45)
     end
     ask:SetScript("OnUpdate",function(_,dt)
@@ -1041,13 +1055,13 @@ local function tip(owner)
     if P.onRight() then GameTooltip:SetPoint("TOPRIGHT",by,"TOPLEFT",-4,0)
     else GameTooltip:SetPoint("TOPLEFT",by,"TOPRIGHT",4,0) end
 end
--- Double-click or shift-click: the arrow leads to this boss, then on along the
--- route. On the boss it already leads to, the arrow stops.
+-- Double-click or shift-click: the arrow leads straight to this boss, then on along
+-- the route from there. On the boss it already leads to, the arrow stops.
 local function leads(b) return T.on and (T.manual==b or T.target()==b) or false end
 local function lead(id,b)
     if T.dead(id,b) then P.say("Already dead this run",.6,.6,.6)
     elseif leads(b) then T.off();P.say("Arrow off",.75,.78,.86)
-    elseif T.located(id,b) then T.start(b);if T.on then P.say("Arrow to this boss",.4,1,.5) end
+    elseif T.located(id,b) then T.start(b);if T.on then P.say("Straight to this boss",.4,1,.5) end
     else P.say("No route to this boss yet",1,.6,.45) end
 end
 local function skip(id,b)
@@ -1132,7 +1146,7 @@ local function cell(i)
             GameTooltip:AddLine("No route yet. Kill it once while recording to get one.",1,.6,.45,true)
         end
         GameTooltip:AddDoubleLine("Click","Target it",1,.82,.25,1,1,1)
-        if T.located(id,b) and not T.dead(id,b) then GameTooltip:AddDoubleLine("Double-click",leads(b) and "Stop the arrow" or "Arrow to this boss",1,.82,.25,1,1,1) end
+        if T.located(id,b) and not T.dead(id,b) then GameTooltip:AddDoubleLine("Double-click",leads(b) and "Stop the arrow" or "Straight to this boss",1,.82,.25,1,1,1) end
         GameTooltip:AddDoubleLine("Right-click","Loot table",1,.82,.25,1,1,1)
         GameTooltip:AddDoubleLine("Shift+right-click",T.onRoute(id,b) and "Skip on the route" or "Put on the route",1,.82,.25,1,1,1)
         if skull() and not T.dead(id,b) then GameTooltip:AddLine("A click also gives it a skull, if it is in range and you are not in combat.",.7,.76,.85,true) end
@@ -1325,7 +1339,7 @@ local function build()
     P.lead:SetScript("OnEnter",function(self)
         tip(self);GameTooltip:SetText(following() and "Stop route" or "Start route",1,.82,.25)
         GameTooltip:AddLine(following() and "Puts the arrow away." or "The arrow leads you from boss to boss, in the order of the numbers.",1,1,1,true)
-        GameTooltip:AddLine("Double-click a boss to go to that one first.",.7,.76,.85,true)
+        GameTooltip:AddLine("Double-click a boss to go straight there, without the ones before it.",.7,.76,.85,true)
         GameTooltip:Show()
     end)
     P.lead:SetScript("OnLeave",function() GameTooltip:Hide() end)

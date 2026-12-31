@@ -1,3 +1,11 @@
+# 0.1.440 - Straight to any boss
+
+- Double-click a boss and the arrow takes the shortest way there, over every known short cut. After that boss it goes on from there and leaves out the ones you went past. Start route brings them back.
+- New short cut in LBRS: a drop off the long walkway into the lower city, past Highlord Omokk. A run straight to Overlord Wyrmthalak is about 140 yards shorter.
+- Straight to General Drakkisath goes over the ledge when there is a Hunter in the group and that is shorter.
+- Find exit in LBRS knows a shorter way: from the hall of Quartermaster Zigris down to the long walkway.
+- The LBRS skip run of 0.1.439 is gone from the question at the door, double-clicking Overlord Wyrmthalak does the same.
+
 # 0.1.439 - LBRS skip run
 
 - New run to pick at the door of Blackrock Spire: the LBRS skip run, straight to Overlord Wyrmthalak. It drops off the long walkway into the lower city, past Highlord Omokk, War Master Voone and Shadow Hunter Vosh'gajin. Any boss can be put back on the route.

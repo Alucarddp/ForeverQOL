@@ -83,7 +83,7 @@ function G.build(lists,pause,floors)
                 -- Steeper than any stairs: a drop from a ledge. No way back up.
                 local fall,flat=prev.z-q.z,sqrt((prev.x-q.x)^2+(prev.y-q.y)^2)
                 local down=gap and (p.drop or fall>8 and flat<(path.sure and 1.3 or .8)*fall)
-                join(prev,q,gap and (path.sure and d*2 or d*4+20) or p.gap and d*1.2 or d,gap,down)
+                join(prev,q,gap and (path.sure and d*2+(path.extra or 0) or d*4+20) or p.gap and d*1.2 or d,gap,down)
                 if not gap then
                     local k=key((prev.x+q.x)/2,(prev.y+q.y)/2)
                     grid[k]=grid[k] or {}
