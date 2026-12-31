@@ -56,13 +56,17 @@ local dungeonZones={
 -- zone, and a zone name the list does not know is never called wrong.
 local near={}
 do
-    local rock={"Burning Steppes","Blackrock Mountain","Blackrock Spire"}
+    local rock={"Burning Steppes","Blackrock Mountain","Blackrock Spire","Badlands","Redridge Mountains"}
     local also={
         ["Blackrock Depths"]=rock,["Lower Blackrock Spire"]=rock,["Upper Blackrock Spire"]=rock,
         ["Scholomance"]={"Caer Darrow","Eastern Plaguelands"},
         ["Stratholme"]={"Western Plaguelands"},
         ["Zul'Farrak"]={"Un'Goro Crater","Thousand Needles"},
-        ["The Temple of Atal'Hakkar"]={"Sunken Temple"},
+        ["The Temple of Atal'Hakkar"]={"Sunken Temple","Blasted Lands","Deadwind Pass"},
+        ["Dire Maul"]={"Thousand Needles","Desolace"},
+        ["Maraudon"]={"Feralas","Stonetalon Mountains"},
+        ["Uldaman"]={"Loch Modan","Searing Gorge"},
+        ["Scarlet Monastery"]={"Undercity","Silverpine Forest","Western Plaguelands"},
         ["The Stockade"]={"Stormwind","Stormwind Stockade"},
         ["Ruins of Lordaeron"]={"Tirisfal Glades"},
     }

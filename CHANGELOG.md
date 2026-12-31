@@ -1,3 +1,8 @@
+# 0.1.430 - The arrow carries on
+
+- The dungeon arrow comes back by itself after a /reload or when you walk back into the same run, to the same boss or the exit. Bosses you skipped stay skipped. Stop it by hand and it stays off.
+- Group finder: more zones count as next door. Badlands and Redridge Mountains for the Blackrock dungeons, Blasted Lands and Deadwind Pass for Sunken Temple, Thousand Needles and Desolace for Dire Maul, Feralas and Stonetalon Mountains for Maraudon, Loch Modan and Searing Gorge for Uldaman, and Undercity, Silverpine Forest and Western Plaguelands for Scarlet Monastery.
+
 # 0.1.429 - Assignments on the dice button
 
 - Right-click the dice button to open or close the class buff assignments, for classes that have them. Left-click still opens Loot Rolls.

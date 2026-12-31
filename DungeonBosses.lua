@@ -533,8 +533,43 @@ local last,walked,coastAt=nil,0,0
 local held -- the last real position on this route, for as long as it takes
 function T.active() return T.on==true end
 function T.target() return T.on and target or nil end
+-- The arrow comes back after a loading screen, as long as it is the same run.
+-- Switched off by hand, or with nothing left to do, it stays off.
+local function remember()
+    local r,old=run(),ForeverQOLDB.arrowRun
+    local uid=r and r.map==T.map and r.uid or type(old)=="table" and old.map==T.map and old.uid or nil
+    local passed
+    for key,on in pairs(T.passed or {}) do if on then passed=passed or {};passed[key]=true end end
+    ForeverQOLDB.arrowRun={map=T.map,uid=uid,key=T.manual and T.manual.key or nil,passed=passed,at=time()}
+end
+function T.off(why)
+    T.stop(why)
+    ForeverQOLDB.arrowRun=nil
+end
+function T.kept(id)
+    local s,r=ForeverQOLDB.arrowRun,run()
+    if type(s)~="table" or s.map~=id then return end
+    if r and r.map==id and s.uid then return s.uid==r.uid and s or nil end
+    return time()-(tonumber(s.at) or 0)<1800 and s or nil
+end
+function T.resume()
+    local id=ns.RouteBook.here()
+    local s=id and not T.on and T.kept(id)
+    if not s then return T.on==true end
+    local b
+    for _,w in ipairs(T.list(id) or {}) do if w.key==s.key then b=w end end
+    for _,w in ipairs(T.stops(id)) do if w.key==s.key then b=w end end
+    if b and T.dead(id,b) then b=nil end
+    T.start(b)
+    if not T.on then return false end
+    T.passed=s.passed
+    remember()
+    ns.DungeonPanel.refresh();ns.DungeonPanel.say("The arrow carries on",.4,1,.5)
+    return true
+end
 function T.stop(why)
     if not T.on then return end
+    if why then ForeverQOLDB.arrowRun=nil else remember() end
     T.on,T.manual,T.passed,guide,target,arrived=nil,nil,nil,nil,nil,nil
     last,held=nil,nil
     T.dirty=true
@@ -561,9 +596,10 @@ function T.start(b)
     if not ns.RouteBook.hold(id) then return end
     -- Someone who sent Vaelan away does not want him after the next boss either.
     if b and T.passed then T.passed[b.key]=nil else T.passed=nil end
-    T.on,T.manual,T.replan,T.dirty=true,b,true,true
+    T.on,T.manual,T.replan,T.dirty,T.map=true,b,true,true,id
+    remember()
     guide,target,arrived=nil,b,nil
-    ns.RouteArrow.stop=function() T.stop() end
+    ns.RouteArrow.stop=function() T.off() end
     ns.RouteArrow.open(b and b.name or "Next boss")
     ns.RouteArrow.say(b and b.name or "Next boss","","Finding your position")
 end
@@ -963,8 +999,13 @@ function T.arrive()
     local uid=o and ForeverQOLDB.runChoice.uid
     local boss=o and find(id,o.last)
     local same=o and (not r or r.map~=id or uid==nil or uid==r.uid)
-    if same and not (boss and T.dead(id,boss)) then T.choose(id,o.key);return end
+    -- With the last boss dead only an arrow to one place, such as the exit, goes on.
+    local kept=T.kept(id)
+    if same and (not (boss and T.dead(id,boss)) or kept and kept.key) then T.choose(id,o.key);T.resume();return end
+    -- No run picked, but the arrow was on.
+    if not o and T.resume() then return end
     T.choose(id,nil)
+    ForeverQOLDB.arrowRun=nil
     T.ask()
 end
 -- A short answer on the screen itself, instead of a line in the chat.
@@ -993,7 +1034,7 @@ end
 local function leads(b) return T.on and (T.manual==b or T.target()==b) or false end
 local function lead(id,b)
     if T.dead(id,b) then P.say("Already dead this run",.6,.6,.6)
-    elseif leads(b) then T.stop();P.say("Arrow off",.75,.78,.86)
+    elseif leads(b) then T.off();P.say("Arrow off",.75,.78,.86)
     elseif T.located(id,b) then T.start(b);if T.on then P.say("Arrow to this boss",.4,1,.5) end
     else P.say("No route to this boss yet",1,.6,.45) end
 end
@@ -1134,7 +1175,7 @@ local function options(owner)
         end
         if not P.sample then
             root:CreateTitle("Arrow")
-            root:CreateButton(T.on and "Stop the arrow" or "Follow the route",function() if T.on then T.stop() else T.start() end;P.refresh() end)
+            root:CreateButton(T.on and "Stop the arrow" or "Follow the route",function() if T.on then T.off() else T.start() end;P.refresh() end)
         end
         root:CreateTitle("Click on a boss")
         root:CreateCheckbox("Mark it with a skull",skull,function() ForeverQOLDB.bossSkull=not skull();P.refresh() end)
@@ -1266,7 +1307,7 @@ local function build()
     P.lead=button(frame,"Start route",(WIDE-PAD*2-4)/2);P.lead:SetHeight(20)
     P.lead:SetScript("OnClick",function()
         if P.sample then P.say("This is only an example",.75,.78,.86);return end
-        if following() then T.stop() else T.start() end
+        if following() then T.off() else T.start() end
         P.refresh()
     end)
     P.lead:SetScript("OnEnter",function(self)
@@ -1284,7 +1325,7 @@ local function build()
             if P.sample then P.say("This is only an example",.75,.78,.86);return end
             -- Vaelan came up by himself: a click sends him away and the bosses go on.
             if T.target()==b and T.manual~=b then T.passed=T.passed or {};T.passed[b.key]=true;T.replan=true
-            elseif T.target()==b or T.manual==b then T.stop() else T.start(b) end
+            elseif T.target()==b or T.manual==b then T.off() else T.start(b) end
             P.refresh()
         end)
         e:SetScript("OnEnter",function(self)
@@ -1676,6 +1717,7 @@ if ForeverQOLFarming then
         -- Counted as a new run, but you already said which one it is.
         local r,c=run(),ForeverQOLDB.runChoice
         if r and type(c)=="table" and c.map==r.map then c.uid=r.uid end
+        if T.on then remember() end
         T.dirty,T.replan,P.stale=true,T.on,true
         print("FQ Routes - New run started.")
     end
@@ -1747,7 +1789,7 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
         if P.closed~=id then P.closed=nil end
         if id and T.list(id) then P.show() elseif frame then P.hide() end
         -- The gold log and the recorder settle first: they know whether it is a new run.
-        if id and runs[id] then C_Timer.After(1.5,T.arrive) end
+        if id and T.list(id) then C_Timer.After(1.5,runs[id] and T.arrive or T.resume) end
         L.update()
         return
     end
