@@ -1,3 +1,7 @@
+# 0.1.467 - Pick a report and it is made
+
+- Character Export: picking an export mode or a format makes the report right away, selected and ready for Ctrl+C. Pressing Enter in "My goal" makes it again with the new goal.
+
 # 0.1.466 - Dungeon runs in the export
 
 - New export "Dungeon runs for ChatGPT / Claude": your last 10 runs with boss kill times, gold split into coin, vendor and auction house, and gear. From now on also where the time went, damage by ability, damage taken by enemy, and the length and lowest mana of each boss fight. The gear export shows the last three runs too.

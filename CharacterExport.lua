@@ -878,7 +878,7 @@ function ForeverQOLBuildExportPage(page,card,text,action,selector)
     local switched
     local help=text(options,"",339,-39,415,"GameFontHighlightSmall")
     help:SetHeight(40); help:SetWordWrap(true); help:SetTextColor(.76,.86,.97)
-    local hints={chat="Generate, press Ctrl+C, then paste into ChatGPT or Claude.",runs="Your last 10 runs: time, boss kills, damage, gold and gear of each.",diagnostic="After a pull, generate and copy this report of client events, readable values and API failures.",quick="Character, gear, allocated talents, buffs and weights for sharing.",
+    local hints={chat="Press Ctrl+C, then paste into ChatGPT or Claude.",runs="Your last 10 runs: time, boss kills, damage, gold and gear of each.",diagnostic="Pick this after a pull and copy the report of client events, readable values and API failures.",quick="Character, gear, allocated talents, buffs and weights for sharing.",
         summary="Mana lows, drinking, presets, healing coverage and what to test next.",
         file="Full JSON stays available after /reload. Copy each part in order to a .json file.",
         legacy="Full character and healing history. Copy parts in order with Ctrl+C."}
@@ -906,15 +906,18 @@ function ForeverQOLBuildExportPage(page,card,text,action,selector)
         local words=goal:GetText()
         ForeverQOLDB.exportGoals[who]=words:find("%S") and words or nil
     end
-    goal:SetScript("OnEnterPressed",goal.ClearFocus)
+    goal:SetScript("OnEnterPressed",function()
+        goal:ClearFocus()
+        if switched and (mode=="chat" or mode=="runs") then switched() end
+    end)
     goal:SetScript("OnEscapePressed",goal.ClearFocus)
     goal:SetScript("OnEditFocusLost",keepGoal)
     goal:SetScript("OnTextChanged",function(_,typed) if typed then keepGoal() end end)
     page.updates[#page.updates+1]=function() if not goal:HasFocus() then goal:SetText(exportGoal() or "") end end
     local panel=card(page.frame,"Export preview",-240,313)
     local format=1
-    selector(panel,16,-43,210,function() return format,mode=="legacy" and formats[format][2] or (mode=="chat" or mode=="runs") and "Plain text" or "AI-readable JSON" end,function() return formats end,function(v) format=v end,page,function() return mode=="legacy" end)
-    local status=text(panel,"Generate a snapshot to preview it here.",242,-50,512,"GameFontHighlightSmall")
+    selector(panel,16,-43,210,function() return format,mode=="legacy" and formats[format][2] or (mode=="chat" or mode=="runs") and "Plain text" or "AI-readable JSON" end,function() return formats end,function(v) format=v; if switched then switched() end end,page,function() return mode=="legacy" end)
+    local status=text(panel,"Pick an export mode and it shows up here.",242,-50,512,"GameFontHighlightSmall")
     local inset=panel:CreateTexture(nil,"BACKGROUND",nil,2)
     inset:SetPoint("TOPLEFT",12,-81); inset:SetPoint("BOTTOMRIGHT",-12,53)
     inset:SetColorTexture(.035,.056,.083,1)
@@ -967,7 +970,7 @@ function ForeverQOLBuildExportPage(page,card,text,action,selector)
     local function render()
         current=fits() and snapshot.value:sub(starts[index],(starts[index+1] or #snapshot.value+1)-1) or ""
         box:SetText(current); resize(); box:SetCursorPosition(0); scroll:SetVerticalScroll(0)
-        if not fits() then status:SetText("Click Generate export.") else
+        if not fits() then status:SetText("Pick an export mode, or click Generate export.") else
             stamp="Exported "..snapshot.when
             status:SetText(snapshot.chat and ("%s characters, all in one piece"):format(snapshot.characters)
                 or ("%s characters  |  %s recorded pulls  |  Part %d/%d"):format(snapshot.characters,snapshot.pulls,index,#starts))
@@ -1050,7 +1053,8 @@ function ForeverQOLBuildExportPage(page,card,text,action,selector)
         archive[key]=nil; snapshot=nil; paginate()
         stamp="No export generated"; render(); box:ClearFocus(); status:SetText("Export cleared.")
     end,page)
-    switched=function() generation=generation+1; paginate(); render() end
+    -- Picking a report makes it right away.
+    switched=function() paginate(); render(); start() end
     paginate()
     render()
 end
