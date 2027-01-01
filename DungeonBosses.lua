@@ -105,7 +105,10 @@ local crystals={[429]={
     {key="tower nerubenkan",name="Nerub'enkan's ziggurat",stop=true,after="nerubenkan",gate="ramstein the gorger",here="Kill the 5 acolytes inside",spot={x=3840.5,y=-3491,z=137.6}},
     {key="tower anastari",name="Anastari's ziggurat",stop=true,after="baroness anastari",gate="ramstein the gorger",here="Kill the 5 acolytes inside",spot={x=3847.5,y=-3756.8,z=143.4}},
     {key="tower maleki",name="Maleki's ziggurat",stop=true,after="maleki the pallid",gate="ramstein the gorger",here="Kill the 5 acolytes inside",spot={x=4063.5,y=-3673.5,z=130}}}}
+-- Where running out is the slow way: leaving the party puts you outside after a minute.
+local quicker={[109]={way="Quicker: leave the party or hearthstone",done="Done: leave the party or hearth"}}
 function T.stops(id)
+    wayOut.needs=quicker[id] and quicker[id].way or nil
     if id==229 and seal()~="done" then return {vaelan,wayOut} end
     return {wayOut}
 end
@@ -221,10 +224,7 @@ end
 -- The short cut in use: that of the skip run, or for an arrow straight to its last boss
 -- with a Hunter in the group.
 function T.shortcut(id)
-    local s=T.skipRun(id)
-    -- Nobody gets back over a ledge: out goes through the hall, past the door.
-    if s and s.door and T.on and T.manual==wayOut then return end
-    return s or T.on and T.manual and T.ledge and skipLine(id) or nil
+    return T.skipRun(id) or T.on and T.manual and T.ledge and skipLine(id) or nil
 end
 local function skips(id)
     ForeverQOLDB.bossRoute=type(ForeverQOLDB.bossRoute)=="table" and ForeverQOLDB.bossRoute or {}
@@ -422,8 +422,8 @@ local function apartFrom(paths,z)
     end
     return out
 end
--- Paths without the steps through this box. What lies on both sides is no longer joined.
-local function parted(paths,z,sure)
+-- Recordings without the steps through this box. What lies on both sides is no longer joined.
+local function parted(paths,z)
     local out={}
     local function inside(a,b)
         for i=0,8 do
@@ -434,7 +434,7 @@ local function parted(paths,z,sure)
     end
     for _,p in ipairs(paths) do
         local cuts={}
-        if (p.sure or false)==sure then
+        if not p.sure then
             for i=2,#p do if inside(p[i-1],p[i]) then cuts[#cuts+1]=i end;if i%16==0 then pause() end end
         end
         if not cuts[1] then out[#out+1]=p
@@ -443,7 +443,7 @@ local function parted(paths,z,sure)
             local from=1
             for _,i in ipairs(cuts) do
                 if i-from>1 then
-                    local q={name=p.name,sure=p.sure,extra=p.extra}
+                    local q={name=p.name}
                     for k=from,i-1 do q[#q+1]=p[k] end
                     out[#out+1]=q
                 end
@@ -471,9 +471,8 @@ local function graph(id)
     local s,skipping=skipLine(id),cut
     job={id=id,size=size,live=live,run=coroutine.create(function()
         if s then paths=apartFrom(paths,s.zone) end
-        if s and s.split then paths=parted(paths,s.split,false) end
+        if s and s.split then paths=parted(paths,s.split) end
         if skipping then
-            if skipping.door then paths=parted(paths,skipping.door,true) end
             for _,link in ipairs(skipping.links) do paths[#paths+1]=link end
             paths[#paths+1]=skipping
         end
@@ -755,7 +754,7 @@ local function plan(id,f,now)
         if #T.order(id,f)==0 then T.stop("No route for this wing yet. Clear it once, then the arrow knows the way.");return end
         -- The last gem is looted after the kill, so the quest can become ready later.
         T.finished=id
-        T.stop("Every boss on the route is done.");return
+        T.stop(quicker[id] and quicker[id].done or "Every boss on the route is done.");return
     end
     if b~=target then arrived=nil end
     target=b
@@ -1058,7 +1057,7 @@ local runs={[229]={
     {key="skip",wing="ubrs",short="UBRS skip run",last="General Drakkisath",skip=true,tip="Pyroguard Emberseer, Solakar Flamewreath, then a jump onto the ledge below General Drakkisath. Nobody makes that jump without Aspect of the Pack."}},
     [109]={
     {key="full",short="Full run",last="Shade of Eranikus",tip="The trolls on the balconies, Jammal'an the Prophet, then the dragons. The arrow knows the way to Morphaz and the Shade of Eranikus."},
-    {key="skip",short="Shade skip run",last="Shade of Eranikus",skip=true,tip="Straight to Morphaz and the Shade of Eranikus, for Ysera's Tear. It leaves out the trolls and Jammal'an, with a jump from a ledge into the dragons' hall. Any class can make it. Hunters dismiss their pet first."}}}
+    {key="skip",short="Shade skip run",last="Shade of Eranikus",skip=true,tip="Straight to Morphaz and the Shade of Eranikus, for Ysera's Tear. It leaves out the trolls and Jammal'an. A jump onto a ledge takes you past the dragonkin at the hall, any class can make it. Hunters dismiss their pet first. Walking in works too, then the arrow follows."}}}
 function T.choice(id)
     local c=ForeverQOLDB and ForeverQOLDB.runChoice
     if type(c)~="table" or c.map~=id then return end
@@ -1542,6 +1541,7 @@ local function build()
         e:SetScript("OnEnter",function(self)
             tip(self);GameTooltip:SetText(b.label or b.name,1,.82,.25)
             if b==wayOut then GameTooltip:AddLine("Shows the arrow to the exit of the dungeon.",1,1,1,true)
+                local tip=quicker[ns.RouteBook.here() or 0];if tip then GameTooltip:AddLine(tip.way..". Leaving puts you outside after a minute.",.4,1,.5,true) end
             else
                 local state,q=seal()
                 GameTooltip:AddLine(state=="ready" and "Seal of Ascension is ready to hand in. Shows the arrow to Vaelan."

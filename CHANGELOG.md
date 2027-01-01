@@ -1,3 +1,8 @@
+# 0.1.455 - Out of Sunken Temple
+
+- Find exit in Sunken Temple says what is quicker than the swim: leave the party, which puts you outside after a minute, or use your hearthstone.
+- On the Shade skip run you can also walk into the dragons' hall instead of taking the ledge. The arrow follows.
+
 # 0.1.454 - Sunken Temple, second run
 
 - The Shade skip run goes straight to the ledge instead of around the ring first, and then along the ledge.

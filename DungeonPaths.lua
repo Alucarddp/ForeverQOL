@@ -152,12 +152,12 @@ local raw={
         {"-491.5 101 -92,-490.5 108 -92,-486 113.5 -91.8,-480.5 119 -91.5,-474.5 125 -91.3,-469 130.5 -91.2,-463 133 -91.2,-455 136.5 -91,-447 140.5 -90.8,-440 146 -90.6,-433.5 151 -90.6"},
         {"-433.5 151 -90.6,-441 153 -90.6,-449 154 -90.6,-456 154.5 -90.6,-463 154.5 -90.6,-471 154.5 -90.6,-480 154.5 -90.6,-489 154.5 -90.8,-490 148 -91.4,-490 140 -91.6,-490 132 -91.6,-491 124 -91.7,-491.8 116 -91.9,-490.5 108 -92"},
         {"-664.5 21 -91,-661 27.5 -91,-660.3 33.5 -91,-658.8 41 -91,-656.5 49 -91,-654 57.8 -91,-651.3 67.7 -91,-648 74 -91,-642 80.2 -91,-635 85.5 -91,-628.5 94 -91"},
-        -- Without the trolls and Jammal'an: over the ledge at the edge of the ring into the
-        -- dragons' hall. Seen twice, for Ysera's Tear. Only used in skip mode.
+        -- Without the trolls and Jammal'an: over the ledge at the edge of the ring, past the
+        -- dragonkin at the entrance of the hall. Walking in there works too. Seen twice, for Ysera's Tear. Only used in skip mode.
         skip={last="Shade of Eranikus",bosses={"Morphaz","Hazzas","Shade of Eranikus"},
             jump={x=-530.2,y=58.2},text={"Jump onto the ledge and follow it","Ledge jump ahead"},
-            -- Recordings are cut where they make the jump, and the line above at the door.
-            split={-545,-527,57.5,80,-95},door={-533,-497,90,110,-95},
+            -- Recordings are cut where they make the jump, so a full run is not led there.
+            split={-545,-527,57.5,80,-95},
             {"Morphaz","-479 46 -91,-482.5 49 -91.1,-488.5 51.5 -91.2,-495 53.5 -91.3,-501.7 54.5 -91.3,-506.5 56.3 -91.4,-511.5 57 -91.4,-516.6 57.2 -91.4,-522.5 57 -91.2,-527 56.9 -90.8,-530.2 58.2 -88,v-537.2 71.3 -88.6,-540 78.5 -91,-546 79.8 -91.1,-553.5 80.5 -91.2,-562 81.4 -91.1,-567 83.2 -91,-572 85 -91,-577.3 87.5 -91,-583 90.5 -91,-590.5 91 -91.1,-598.3 90 -91.1,-604.1 89.7 -91.2,-610 89.6 -91.2,-616 90 -91.2,-622 91.5 -91.1,-628.5 94 -91,-634.5 97 -91,-640 99.3 -91,-645.8 100 -91,-652 100.3 -91,-658.5 100.2 -91,-664.5 99.6 -91,-670 98.7 -91,-675.5 97.5 -91,-681 96.5 -91"},
             {"Shade of Eranikus","-681 96.5 -91,-677 92.5 -91,-673 87 -91,-670.3 81 -91,-668.7 74 -91,-667.4 66.7 -91,-667.1 61 -91,-666.8 55.6 -91,-666.2 50.1 -91,-665.5 44.6 -91,-664.8 39 -91,-664.6 33 -91,-664.5 27 -91,-664.5 21 -91,-664.5 15 -91,-664.5 9 -91,-664.4 3 -91,-664.3 -4 -91,-664.2 -10.5 -91,-664.1 -17 -91,-663.6 -24 -90.8,-663.2 -31 -90.6,-662.6 -38 -90.5,-662.3 -44 -90.4"}},
     },
@@ -203,7 +203,7 @@ local function build(legs)
     if legs.more then path.more=build(legs.more) end
     if legs.skip then
         path.skip=build(legs.skip)
-        for _,key in ipairs({"wing","last","bosses","jump","buff","need","zone","here","text","split","door"}) do path.skip[key]=legs.skip[key] end
+        for _,key in ipairs({"wing","last","bosses","jump","buff","need","zone","here","text","split"}) do path.skip[key]=legs.skip[key] end
     end
     return path
 end
