@@ -93,8 +93,11 @@ function F.update(g,f,now)
     local path=g.path
     if #path<2 then return end
     local s,off
-    if g.joined then s,off=nearest(path,f,g.s-8,g.s+45,g.s) end
+    -- After a while without a position the player can be as much further on as one rides in
+    -- that time. Without this the arrow first points back to where it last saw him.
+    if g.joined then s,off=nearest(path,f,g.s-8,g.s+45+min(350,16*max(0,now-(g.on or now))),g.s) end
     if s and off<=NEAR then
+        g.on=now
         -- Progress only moves forward; a step back in a fight changes nothing.
         g.s=max(g.s,s);g.lost=nil
     else

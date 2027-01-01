@@ -1,3 +1,9 @@
+# 0.1.469 - Steadier arrows
+
+- The small arrow on the minimap keeps going while you turn the camera. It used to freeze on the old direction for up to four seconds and then vanish.
+- The large arrow no longer swings for a moment when the exact position comes back, and after a stretch without one it no longer points back to where it last saw you.
+- Sliding off a ledge no longer makes the tracker think you are far below the floor, which cost the route for about ten seconds.
+
 # 0.1.468 - Pyramid skip run in Zul'Farrak
 
 - Zul'Farrak now asks which run it is: the full run, or the pyramid skip run. The skip leaves out the prisoners, Nekrum and Sezz'ziz: climb up beside the closed door, mount on top and jump onto the ledge. The arrow tells you where.

@@ -919,19 +919,43 @@ local function hold(now)
         if x*x+y*y>=9 then return math.atan2(y,x)-held.face,max(0,held.left-far) end
     end
 end
+local BLUR=14
 -- A position too rough to record still shows the direction, so the arrow stays
 -- while the camera turns. Look further ahead, that makes the error matter less.
 local function roughly(now)
     local E=ns.DungeonGrid
     local r=E and E.rough
-    if not r or now-r.t>.25 or not guide or not guide.joined or guide.lost or arrived then return end
+    if not guide or not guide.joined or guide.lost or arrived then return end
+    if not r or now-r.t>.25 then
+        -- The running estimate carries on while the camera turns, and stays within a
+        -- yard or so for a few seconds. Much better than assuming you follow the route.
+        local trk=E and E.track
+        if not trk or not trk.on or not trk.home or not trk.P or not trk.angleAt or now-trk.angleAt>.8 then return end
+        local off=ns.RouteTrack.error(trk)
+        if off>BLUR then return end
+        r={x=trk.x,y=trk.y,z=trk.z,r=off,cameraYaw=trk.yaw}
+    end
     local s=guide.s
     local g=ns.RouteFollow.update(guide,r,now)
     if not g or g.lost then guide.s,guide.lost=s,nil;return end
-    local to=ns.RouteFollow.ahead(guide,28)
-    local x,y=to.x-r.x,to.y-r.y
-    if x*x+y*y<36 then return end
-    return math.atan2(y,x)-r.cameraYaw,max(0,g.left),r.cameraYaw
+    -- The same spot ahead as with a measured position, so the arrow does not swing when
+    -- that one comes back. Further on when the place is less certain or the spot is near.
+    local x,y=g.x-r.x,g.y-r.y
+    if (r.r or 9)>5 or x*x+y*y<36 then
+        local to=ns.RouteFollow.ahead(guide,(r.r or 9)>5 and 28 or 14)
+        x,y=to.x-r.x,to.y-r.y
+        if x*x+y*y<36 then return end
+    end
+    local way=math.atan2(y,x)
+    return way-r.cameraYaw,max(0,g.left),r.cameraYaw,way
+end
+-- Without any position: the direction of the route itself, as far along as you can have
+-- walked. Seen from above that needs no camera, so the minimap arrow keeps going.
+local function onward()
+    if not guide or not guide.joined or guide.lost or arrived or walked>45 then return end
+    local a,b=ns.RouteFollow.ahead(guide,walked),ns.RouteFollow.ahead(guide,walked+14)
+    local x,y=b.x-a.x,b.y-a.y
+    return x*x+y*y>=9 and math.atan2(y,x) or nil
 end
 -- Nobody home: after a few quiet seconds on to his next place, or on with the route.
 local waitAt
@@ -1002,7 +1026,9 @@ function T.tick(f,why,now,face)
         local speed=read(GetUnitSpeed,"player")
         walked=walked+(type(speed)=="number" and speed or 0)*min(.5,now-coastAt)
         coastAt=now
-        local angle,left,face=roughly(now)
+        local angle,left,face,way=roughly(now)
+        way=way or onward()
+        if way and target and A.point and not ns.RouteBook.blocked() then A.point(way,true) end
         if angle then
             last={t=now,face=face,left=left};held={guide=guide,t=now,face=face,left=left}
             walked=0

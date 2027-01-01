@@ -223,7 +223,7 @@ end
 -- arrow: the one of the game jumps along with the markers the position comes from.
 local spot,mark,bearing,fresh
 local function around(_,dt)
-    if not bearing or GetTime()-fresh>4 or not Minimap or not Minimap:IsVisible() then spot:Hide();return end
+    if not bearing or GetTime()-fresh>1.5 or not Minimap or not Minimap:IsVisible() then spot:Hide();return end
     mark=mark and mark+wrap(bearing-mark)*min(1,dt*7) or bearing
     local r=Minimap:GetWidth()/2-7
     spot:ClearAllPoints()
@@ -231,7 +231,8 @@ local function around(_,dt)
     cell(spot.art,wrap(mark))
 end
 -- way: where to go as seen from above, in radians from north, positive to the west.
-function A.point(way)
+-- guess: worked out without a fresh position, drawn slightly fainter.
+function A.point(way,guess)
     if not way or saved().minimap==false or not Minimap
         or GetCVarBool and GetCVarBool("rotateMinimap") then
         bearing=nil
@@ -247,7 +248,7 @@ function A.point(way)
     bearing,fresh=way,GetTime()
     if not spot:IsShown() then mark=nil;spot:Show();around(nil,0) end
     local c=paints[saved().color] or colours.ahead
-    spot.art:SetVertexColor(c[1],c[2],c[3])
+    spot.art:SetVertexColor(c[1],c[2],c[3],guess and .75 or 1)
 end
 function A.compass(v)
     if v then saved().minimap=nil elseif v==false then saved().minimap=false;A.point() end

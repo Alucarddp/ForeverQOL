@@ -373,8 +373,16 @@ function T.fall(s,falling,now,spots,drops)
     for _,p in ipairs(drops or {}) do
         if (p[1]-edge[1])^2+(p[2]-edge[2])^2<625 and abs(p[3]-edge[3])<12 then try(p[4]) end
     end
+    -- Sliding down a slope takes longer than falling, so it can end much higher than
+    -- that, never lower. Then a floor known in between is the better guess.
+    local slid
+    if not best then
+        for _,f in ipairs(spots and spots(s.x,s.y) or {}) do
+            if f[1]>want and f[1]<=edge[3]+2 and (not best or f[1]<best) then best,slid=f[1],true end
+        end
+    end
     for j=1,N do if j~=3 then m[3][j],m[j][3]=0,0 end end
-    s.z,m[3][3]=best or want,best and 4 or (.5*room)^2
+    s.z,m[3][3]=best or want,slid and 16 or best and 4 or max((.5*room)^2,(.3*d)^2)
     s.level,s.gone,s.ban=best,0,nil
     -- Forwards, but nobody knows how far.
     local wide=min(400,(2+2*t)^2)
