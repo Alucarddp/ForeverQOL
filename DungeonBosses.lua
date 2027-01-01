@@ -892,11 +892,15 @@ end
 -- Ask the game for each creature's portrait once and keep the answer.
 local function display(npc)
     local db=ForeverQOLDB
-    if type(db.bossArt)~="table" then db.bossArt={} end
+    -- Before 0.1.445 a boss could be saved with the face of the one asked before.
+    if type(db.bossArt)~="table" or db.bossArtMade~=2 then db.bossArt,db.bossArtMade={},2 end
     local v=db.bossArt[npc]
     if v then return v end
     if not tries[npc] then tries[npc]=0;queue[#queue+1]=npc end
 end
+-- A creature the game still has to look up leaves the model as it was. So each request
+-- starts from a model that is no boss, and only a change from that counts as an answer.
+local BLANK=11686
 local function fetch(now)
     if not art then
         local ok,m=pcall(CreateFrame,"PlayerModel",nil,frame)
@@ -906,7 +910,7 @@ local function fetch(now)
     end
     if art.npc then
         local id=read(art.model.GetDisplayInfo,art.model)
-        if type(id)=="number" and id>0 then
+        if type(id)=="number" and id>0 and id~=BLANK and id~=art.was then
             ForeverQOLDB.bossArt[art.npc]=id;art.npc=nil;P.stale=true
         elseif now-art.at>1.5 then
             tries[art.npc]=tries[art.npc]+1
@@ -916,6 +920,8 @@ local function fetch(now)
     elseif queue[1] then
         art.npc,art.at=table.remove(queue,1),now
         pcall(art.model.ClearModel,art.model)
+        pcall(art.model.SetDisplayInfo,art.model,BLANK)
+        art.was=read(art.model.GetDisplayInfo,art.model)
         pcall(art.model.SetCreature,art.model,art.npc)
     end
 end

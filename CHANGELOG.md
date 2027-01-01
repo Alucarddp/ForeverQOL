@@ -1,3 +1,8 @@
+# 0.1.445 - The right bosses from the start
+
+- Stratholme: the boss screen shows only the bosses of your side from the moment you walk in, and after a /reload, instead of all twelve.
+- Fixed: several bosses could show the same portrait. The portraits are fetched again once.
+
 # 0.1.444 - First boss first
 
 - The portraits on the boss screen now stand in the order of the route: the first one is the first boss. On the undead side of Stratholme that was Magistrate Barthilas, who comes fourth.

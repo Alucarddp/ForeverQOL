@@ -40,6 +40,25 @@ local dungeon,title,indexKey,wingSeen
 local doorWing
 -- The wing the player named, where the door does not tell.
 local chosen
+-- Stratholme before the first position: the gate you walked in through, or after a /reload
+-- the side this run was on.
+local gate
+local function outside()
+    local ok,x,y,_,map=pcall(UnitPosition,"player")
+    if not ok or not P.number(map) or map~=0 or not P.number(x) or not P.number(y) then return end
+    local side=x>2900 and x<3700 and (y<-3750 and "undead" or y>-3650 and y<-3000 and "living") or nil
+    gate=side and {side=side,at=GetTime()} or nil
+end
+local function strat()
+    local F=ForeverQOLFarming
+    local r=F and F.activeRun and F.activeRun()
+    return r and r.map==329 and r or nil
+end
+local function entry()
+    if gate and GetTime()-gate.at<180 then return gate.side end
+    local r=strat()
+    return r and (r.side=="undead" or r.side=="living") and r.side or nil
+end
 local function byDoor(id,p)
     -- The service entrance of Stratholme has no name of its own either. The two sides lie
     -- next to each other, so any place tells.
@@ -1138,6 +1157,9 @@ local function entered(p)
     if doorWing then assignWing(doorWing) end
 end
 ns.RouteEntered=entered
+local walk=CreateFrame("Frame")
+for _,e in ipairs({"PLAYER_LEAVING_WORLD","LOADING_SCREEN_ENABLED","ZONE_CHANGED","ZONE_CHANGED_NEW_AREA"}) do pcall(walk.RegisterEvent,walk,e) end
+walk:SetScript("OnEvent",outside)
 local listener=CreateFrame("Frame")
 listener:RegisterEvent("PLAYER_ENTERING_WORLD")
 listener:RegisterEvent("BOSS_KILL")
@@ -1178,12 +1200,16 @@ ns.RouteBook={
     end,
     -- Both sides of Stratholme are connected inside, so look again at every position.
     at=function(f)
-        if instance()==329 then doorWing=byDoor(329,f) end
+        if instance()~=329 then return end
+        doorWing=byDoor(329,f)
+        local r=strat()
+        if r then r.side=doorWing end
     end,
     -- Which wing you are in, or nothing while that is unclear.
     wing=function()
         local id=instance()
         if not id or not defaultKey[id] then return end
+        if id==329 and not doorWing then doorWing=entry() end
         -- Most rooms have no name that tells the wing, so keep the last one seen.
         local key=detect(id)
         if key==defaultKey[id] then key=wingSeen or mode and dungeon==id and book or key end
