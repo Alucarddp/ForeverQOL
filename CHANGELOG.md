@@ -1,3 +1,8 @@
+# 0.1.444 - First boss first
+
+- The portraits on the boss screen now stand in the order of the route: the first one is the first boss. On the undead side of Stratholme that was Magistrate Barthilas, who comes fourth.
+- Stratholme: the arrow knows from your position which side you are on. At the service entrance it could start with the bosses of the living side.
+
 # 0.1.443 - Ziggurats in Stratholme
 
 - Undead side: after Nerub'enkan, Baroness Anastari and Maleki the Pallid the arrow first leads into the ziggurat behind them, to the acolytes. Only when you have cleared it and walk out does it go on to the next boss.

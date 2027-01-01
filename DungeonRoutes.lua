@@ -41,6 +41,9 @@ local doorWing
 -- The wing the player named, where the door does not tell.
 local chosen
 local function byDoor(id,p)
+    -- The service entrance of Stratholme has no name of its own either. The two sides lie
+    -- next to each other, so any place tells.
+    if id==329 then return (p.x>3780 or p.y<-3560) and "undead" or "living" end
     if id~=429 then return end
     if p.y<-120 then return "dme" end
     if (p.x-256)^2+(p.y+19)^2<45^2 then return "dmn" end
@@ -1172,6 +1175,10 @@ ns.RouteBook={
         chosen=key and books[key] and key or nil
         wingSeen=chosen
         if chosen and dungeon==instance() then assignWing(chosen) end
+    end,
+    -- Both sides of Stratholme are connected inside, so look again at every position.
+    at=function(f)
+        if instance()==329 then doorWing=byDoor(329,f) end
     end,
     -- Which wing you are in, or nothing while that is unclear.
     wing=function()

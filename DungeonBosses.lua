@@ -19,8 +19,8 @@ local bosses={
         {"Instructor Malicia",10505},{"Doctor Theolen Krastinov",11261},{"Lorekeeper Polkelt",10901},{"The Ravenian",10507},
         {"Lord Alexei Barov",10504},{"Lady Illucia Barov",10502},{"Darkmaster Gandling",1853}},
     [329]={{"The Unforgiven",10516},{"Timmy the Cruel",10808},{"Malor the Zealous",11032},{"Cannon Master Willey",10997},
-        {"Archivist Galford",10811},{"Balnazzar",10813},{"Magistrate Barthilas",10435},{"Baroness Anastari",10436},
-        {"Nerub'enkan",10437},{"Maleki the Pallid",10438},{"Ramstein the Gorger",10439},{"Baron Rivendare",10440},
+        {"Archivist Galford",10811},{"Balnazzar",10813},{"Nerub'enkan",10437},{"Baroness Anastari",10436},
+        {"Maleki the Pallid",10438},{"Magistrate Barthilas",10435},{"Ramstein the Gorger",10439},{"Baron Rivendare",10440},
         {"Hearthsinger Forresten",10558,O},{"Skul",10393,O},{"Stonespine",10809,O},{"Postmaster Malown",11143,O}},
     [429]={{"Zevrim Thornhoof",11490},{"Hydrospawn",13280},{"Lethtendris",14327},{"Alzzin the Wildshaper",11492},{"Pusillin",14354,O},
         {"Tendris Warpwood",11489},{"Illyanna Ravenoak",11488},{"Magister Kalendris",11487},{"Immol'thar",11496},{"Prince Tortheldrin",11486},{"Tsu'zee",11467,O},{"Lord Hel'nurath",14506,O},
@@ -557,10 +557,16 @@ local function visit(id,f)
         end
     end
 end
+-- Another wing has other bosses, and its own first one.
+local function side(f)
+    ns.RouteBook.at(f)
+    local w=ns.RouteBook.wing()
+    if w~=T.wing then T.wing=w;T.dirty,T.replan=true,true end
+end
 -- Also without the arrow, for whoever switches it on later in the run.
 function T.near(f)
     local id=ns.RouteBook.here()
-    if id then visit(id,f) end
+    if id then side(f);visit(id,f) end
 end
 -- The crystal in a ziggurat breaks with the last acolyte, and the whole dungeon hears it.
 local yell=CreateFrame("Frame")
@@ -821,6 +827,7 @@ function T.tick(f,why,now,face)
         return
     end
     T.lastFix=f
+    side(f)
     visit(id,f)
     bodies(id)
     if T.replan or (not guide and (not planned or now-planned>2)) then plan(id,f,now) end
@@ -1590,11 +1597,21 @@ function P.refresh()
     if not list then if not locked() then frame:Hide() end;return end
     local calm=not locked()
     if not calm then P.due=true end
+    local w=not sample and ns.RouteBook.wing() or nil
+    if not sample and (P.orderMap~=map or P.orderID~=id or P.orderWing~=w) then
+        P.orderID,P.order=id,T.order(id,T.lastFix)
+        P.orderMap,P.orderWing=map,w
+    end
     -- The boxes cannot change during a fight, so neither may the list behind them.
     if calm or not P.list or P.listID~=id then
         -- Rare and optional bosses go below the others, in a group of their own.
         local all,rest={},{}
         for _,b in ipairs(T.shown(id)) do if b.optional then rest[#rest+1]=b else all[#all+1]=b end end
+        -- In the order the arrow visits them: the first box is the first boss.
+        local at={}
+        for i,b in ipairs(all) do at[b]=100+i end
+        for i,b in ipairs(not sample and P.order or {}) do if at[b] then at[b]=i end end
+        table.sort(all,function(a,b) return at[a]<at[b] end)
         P.main=#all
         for _,b in ipairs(rest) do all[#all+1]=b end
         P.list,P.listID=all,id
@@ -1611,10 +1628,6 @@ function P.refresh()
     -- Number the default route once some of it is known.
     local place={}
     local n=0
-    if not sample and (P.orderMap~=map or P.orderID~=id) then
-        P.orderID,P.order=id,T.order(id,T.lastFix)
-        P.orderMap=map
-    end
     local left=false
     for _,b in ipairs(not sample and P.order or {}) do
         if here(b,ns.RouteBook.wing()) and T.onRoute(id,b) then n=n+1;place[b]=n;left=left or not T.dead(id,b) end
