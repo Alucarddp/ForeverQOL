@@ -74,7 +74,7 @@ local needs={[429]={["immolthar"]="All 5 crystals must be off",
         ["guard slipkik"]="Door key is in Fengus's chest",["captain kromcrush"]="Guard Mol'dar has the door key"},
     [229]={["pyroguard emberseer"]="Door opens after all 7 side rooms"},
     [230]={magmus="Light both braziers to open the door"},
-    [109]={morphaz="Jammal'an the Prophet opens the door",["shade of eranikus"]="Kill the dragonkin first, or they join in"}}
+    [109]={["shade of eranikus"]="Dragonkin left alive join his fight"}}
 -- Two that are one fight: the game only names the first.
 local pairsUp={[109]={hazzas="Morphaz"}}
 local onArrival={[429]={["guard slipkik"]="Shift+right-click to skip it",["captain kromcrush"]="Shift+right-click to skip it"},
@@ -204,8 +204,7 @@ local function skipLine(id)
         local s=made.skip
         if s then
             if not s.on then
-                s.on,s.notes,s.free={},{},{}
-                for _,name in ipairs(s.open or {}) do s.free[norm(name)]=true end
+                s.on,s.notes={},{}
                 for _,name in ipairs(s.bosses) do s.on[norm(name)]=true end
                 for name,note in pairs(s.here or {}) do s.notes[norm(name)]=note end
             end
@@ -222,12 +221,10 @@ end
 -- The short cut in use: that of the skip run, or for an arrow straight to its last boss
 -- with a Hunter in the group.
 function T.shortcut(id)
-    return T.skipRun(id) or T.on and T.manual and T.ledge and skipLine(id) or nil
-end
--- What a boss needs first. On a skip run that can be just what you leave out.
-local function wants(id,b)
     local s=T.skipRun(id)
-    return not (s and s.free[b.key]) and b.needs or nil
+    -- Nobody gets back over a ledge: out goes through the hall, past the door.
+    if s and s.door and T.on and T.manual==wayOut then return end
+    return s or T.on and T.manual and T.ledge and skipLine(id) or nil
 end
 local function skips(id)
     ForeverQOLDB.bossRoute=type(ForeverQOLDB.bossRoute)=="table" and ForeverQOLDB.bossRoute or {}
@@ -909,7 +906,7 @@ function T.tick(f,why,now,face)
             A.say(target.name,("%.0f yd"):format(left),"")
             return
         end
-        if arrived and target then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or wants(id,target) or "Shift+right-click to skip it");return end
+        if arrived and target then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or target.needs or "Shift+right-click to skip it");return end
         angle,left=hold(now)
         local blocked=ns.RouteBook.blocked()
         if angle and target and not blocked then
@@ -933,10 +930,7 @@ function T.tick(f,why,now,face)
     if not guide or not target then
         A.clear()
         if T.replan or not target then A.say(target and target.name or "Next boss","","Working out the route")
-        else
-            local s=target==wayOut and T.skipRun(id)
-            A.say(target.name,"",s and s.back or "Walk back to a recorded part of the dungeon")
-        end
+        else A.say(target.name,"","Walk back to a recorded part of the dungeon") end
         return
     end
     local g=ns.RouteFollow.update(guide,f,now)
@@ -948,7 +942,7 @@ function T.tick(f,why,now,face)
     if far<7 and math.abs(stop.z-f.z)<6 then arrived=true elseif far>12 then arrived=nil end
     if target.places then lookFor(target,f,now);if T.replan then return end end
     if g.done and not arrived and now-planned>2.5 then plan(id,f,now);return end
-    if arrived then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or wants(id,target) or "Shift+right-click to skip it");return end
+    if arrived then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or target.needs or "Shift+right-click to skip it");return end
     local x,y=g.x-f.x,g.y-f.y
     local how=g.lost and "back" or g.gap and "gap" or "route"
     if g.lost then last=nil elseif face then last={t=now,face=face,left=max(far,g.left)};walked,coastAt=0,now end
@@ -960,7 +954,7 @@ function T.tick(f,why,now,face)
     else A.lose() end
     local s=guide.hold and not g.lost and T.shortcut(id)
     A.say(target.name,("%.0f yd"):format(max(far,g.left)),g.lost and "Back to the route" or s and s.text and jump(id) or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and up<-.5 and "Drop ahead" or g.gap and "Unrecorded stretch, check the map"
-        or not face and not angle and "Walk forward" or jump(id) or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or wants(id,target) or "")
+        or not face and not angle and "Walk forward" or jump(id) or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or target.needs or "")
 end
 
 -- Boss screen -------------------------------------------------------------

@@ -1,3 +1,10 @@
+# 0.1.454 - Sunken Temple, second run
+
+- The Shade skip run goes straight to the ledge instead of around the ring first, and then along the ledge.
+- The full run follows the walked way into the dragons' hall. There is no unrecorded stretch left on it.
+- Find exit also works after the skip run.
+- The arrow also knows the other half of the ring and the near side of the corridor to the Shade of Eranikus.
+
 # 0.1.453 - The ledge in Sunken Temple
 
 - The Shade skip run tells you to jump onto the ledge and then across, and the question on the way in explains the jump.
