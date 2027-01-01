@@ -44,7 +44,7 @@ local bosses={
 }
 -- Dungeons with several wings: how many bosses in the lists above belong to each.
 -- Rare and summoned bosses only show on the side they belong to.
-local rareSide={["hearthsinger forresten"]="living",skul="living",["postmaster malown"]="living",["ezra grimm"]="living",
+local rareSide={skul="living",["postmaster malown"]="living",["ezra grimm"]="living",
     ["crimson hammersmith"]="living",stonespine="undead",["black guard swordsmith"]="undead"}
 local wings={[229]={{"lbrs",9},{"ubrs",8}},[329]={{"living",6},{"undead",6}},[429]={{"dme",5},{"dmw",7},{"dmn",7}}}
 local function norm(s) return (s:lower():gsub("[^%w%s]",""):gsub("%s+"," ")) end
@@ -65,6 +65,9 @@ local spots={[289]={["kirtonos the herald"]={x=301,y=95,z=104},kormok={x=-30,y=1
     [34]={["bruegal ironknuckle"]={x=157,y=-45,z=-35}}}
 -- Bosses that stand in another cell every time. The arrow leads to the place with
 -- all of those cells in reach, and a click on the portrait finds the boss.
+-- Bosses that are up in one of a few places, when they are up at all. The arrow goes past
+-- them one by one, the nearest first.
+local places={[329]={["hearthsinger forresten"]={{x=3679,y=-3512,z=135.5},{x=3689.5,y=-3365,z=128.5}}}}
 local roams={[34]={["targorr the dread"]={x=130,y=0,z=-25.8},["dextren ward"]={x=152,y=106,z=-35.4}}}
 -- What a boss needs before he can be fought, shown under the arrow.
 local needs={[429]={["immolthar"]="All 5 crystals must be off",
@@ -147,7 +150,10 @@ function T.list(id)
             for _,o in ipairs(out) do if same(o.name,b.name) then have=true;break end end
             if not have then out[#out+1]={name=b.name,npc=b.npc,optional=extra,key=norm(b.name),learned=b} end
         end
-        for _,b in ipairs(out) do b.spot=spots[id] and spots[id][b.key];b.roam=roams[id] and roams[id][b.key];b.needs=needs[id] and needs[id][b.key];b.here=onArrival[id] and onArrival[id][b.key] end
+        for _,b in ipairs(out) do b.spot=spots[id] and spots[id][b.key];b.roam=roams[id] and roams[id][b.key];b.needs=needs[id] and needs[id][b.key];b.here=onArrival[id] and onArrival[id][b.key]
+            b.places=places[id] and places[id][b.key]
+            if b.places then b.spot,b.here=b.places[1],"In a house here, if he is up" end
+        end
         lists[id]=out
     end
     return lists[id]
@@ -352,6 +358,9 @@ local function join(id,paths)
     end
     if id==229 then way(vaelan,vaelan.spot,12) end
     for _,c in ipairs(crystals[id] or {}) do way(c,c.spot,12) end
+    for _,b in ipairs(T.list(id) or {}) do
+        for i,p in ipairs(b.places or {}) do way({key=b.key..i},p,14) end
+    end
     local made=ns.RoutePaths and ns.RoutePaths[id]
     if made then
         while made do way(wayOut,made[1],12);made=made.more end
@@ -484,7 +493,8 @@ function T.order(id,f)
         r.seen=seen
         -- A route through the other wing is no use here.
         local n=0
-        for _,b in ipairs(r.bosses) do if here(b,ns.RouteBook.wing()) then n=n+1 end end
+        local w=ns.RouteBook.wing()
+        for _,b in ipairs(r.bosses) do if not w or b.wing==w then n=n+1 end end
         if f and n>0 then
             local close=math.huge
             for _,q in ipairs(g.nodes) do if q.run==r then close=min(close,(q.x-f.x)^2+(q.y-f.y)^2) end end
@@ -507,6 +517,15 @@ function T.order(id,f)
                     if have[b.key] then for i,o in ipairs(out) do if o==b then at=i end end
                     else at=at+1;table.insert(out,at,b);have[b.key]=true;changed=true end
                 end
+            end
+        end
+    end
+    -- Forresten is next to the service entrance: from there he comes before the others.
+    if ns.RouteBook.wing()=="undead" then
+        for _,b in ipairs(T.list(id)) do
+            if b.places then
+                for i,o in ipairs(out) do if o==b then table.remove(out,i);break end end
+                table.insert(out,1,b)
             end
         end
     end
@@ -588,7 +607,7 @@ local function nextBoss(id,f)
         if not T.dead(id,b) then return b end
         T.manual,T.ledge=nil,nil
         -- Someone who went straight to a boss does not go back for the ones before it.
-        if not b.stop then
+        if not b.stop and not b.places then
             local order,at=T.order(id,f),nil
             for i,o in ipairs(order) do if o==b then at=i end end
             for i=1,(at or 1)-1 do T.passed=T.passed or {};T.passed[order[i].key]=true end
@@ -676,6 +695,7 @@ function T.start(b)
     -- Someone who sent Vaelan away does not want him after the next boss either.
     if b and T.passed then T.passed[b.key]=nil else T.passed=nil end
     T.on,T.manual,T.replan,T.dirty,T.map=true,b,true,true,id
+    T.looked=nil
     local s=b and not b.stop and skipLine(id)
     T.ledge=s and norm(s.last)==b.key and T.hunter() or nil
     remember()
@@ -707,6 +727,11 @@ local function plan(id,f,now)
     elseif T.ledge and b==T.manual then
         -- From the ledge or in his own hall, whichever is nearer.
         for _,s in ipairs(g.stops) do if s.boss==b and not s.gap then spots[#spots+1]=s.node end end
+    elseif b.places then
+        for i in ipairs(b.places) do
+            if not (T.looked and T.looked[i]) then for _,q in ipairs(g.ways[b.key..i] or {}) do spots[#spots+1]=q end end
+        end
+        if not spots[1] and g.at[b.key] then spots[1]=g.at[b.key].node end
     elseif g.at[b.key] then spots[1]=g.at[b.key].node end
     local path,length=ns.RouteGraph.path(g,f,spots)
     if not path then guide=nil;return end
@@ -767,6 +792,31 @@ local function roughly(now)
     local x,y=to.x-r.x,to.y-r.y
     if x*x+y*y<36 then return end
     return math.atan2(y,x)-r.cameraYaw,max(0,g.left),r.cameraYaw
+end
+-- Nobody home: after a few quiet seconds on to his next place, or on with the route.
+local waitAt
+local function lookFor(b,f,now)
+    if InCombatLockdown() or not arrived then waitAt=nil;return end
+    local who=text(read(UnitName,"target"))
+    if who and same(who,b.name) then waitAt=nil;return end
+    waitAt=waitAt or now
+    if now-waitAt<6 then return end
+    waitAt=nil
+    local best,near
+    for i,p in ipairs(b.places) do
+        local d=(p.x-f.x)^2+(p.y-f.y)^2
+        if not near or d<near then best,near=i,d end
+    end
+    T.looked=T.looked or {};T.looked[best]=true
+    local left
+    for i in ipairs(b.places) do if not T.looked[i] then left=true end end
+    T.replan,T.dirty=true,true
+    if left then ns.DungeonPanel.say("Not here, on to his other spot",1,.82,.25);return end
+    ns.DungeonPanel.say(b.name.." is not up this time",1,.82,.25)
+    T.looked=nil
+    if T.manual==b then T.manual=nil end
+    T.passed=T.passed or {};T.passed[b.key]=true
+    remember()
 end
 local hints={["Level the camera, then hold it still"]="Hold the camera still for a moment",["Hold the camera still"]="Hold the camera still"}
 -- What gets the position back soonest.
@@ -850,6 +900,7 @@ function T.tick(f,why,now,face)
     local stop=guide.path[#guide.path]
     local far=sqrt((stop.x-f.x)^2+(stop.y-f.y)^2)
     if far<7 and math.abs(stop.z-f.z)<6 then arrived=true elseif far>12 then arrived=nil end
+    if target.places then lookFor(target,f,now);if T.replan then return end end
     if g.done and not arrived and now-planned>2.5 then plan(id,f,now);return end
     if arrived then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or target.needs or "Shift+right-click to skip it");return end
     local x,y=g.x-f.x,g.y-f.y

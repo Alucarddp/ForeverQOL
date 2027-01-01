@@ -1201,7 +1201,11 @@ ns.RouteBook={
     -- Both sides of Stratholme are connected inside, so look again at every position.
     at=function(f)
         if instance()~=329 then return end
-        doorWing=byDoor(329,f)
+        local side=byDoor(329,f)
+        -- Festival Lane belongs to the living side, but is also visited from the undead
+        -- one, for Hearthsinger Forresten. Only further on is it another run.
+        if side=="living" and (doorWing or entry())=="undead" and f.y<-3300 and f.x>3600 then side="undead" end
+        doorWing=side
         local r=strat()
         if r then r.side=doorWing end
     end,

@@ -1,3 +1,8 @@
+# 0.1.447 - Hearthsinger Forresten from the undead side
+
+- Hearthsinger Forresten shows on both sides of Stratholme. Double-click him at the service entrance and the arrow leads straight to him. When he is not in the first place, it goes on to the second, and then on with the route.
+- Farming him on Festival Lane from the undead side keeps the bosses of the undead side on the boss screen.
+
 # 0.1.446 - Faces for the rare bosses of Stratholme
 
 - Ezra Grimm, Crimson Hammersmith and Black Guard Swordsmith have a portrait and can be targeted like the others. Rare and optional bosses only show on the side they belong to.
