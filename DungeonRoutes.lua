@@ -1355,7 +1355,7 @@ routeCommand=function(cmd)
     if cmd=="settings" and ForeverQOLOpenSettings then ForeverQOLOpenSettings("Dungeons");return end
     if (cmd=="skip" or cmd=="run") and ns.DungeonTour then
         local T,here=ns.DungeonTour,instance()
-        if not here or (cmd=="run" and not T.ask(true)) or (cmd=="skip" and not T.hasRuns(here)) then print("FQ Routes - Only LBRS, UBRS and the Sunken Temple have a run to choose.");return end
+        if not here or (cmd=="run" and not T.ask(true)) or (cmd=="skip" and not T.hasRuns(here)) then print("FQ Routes - Only LBRS, UBRS, the Sunken Temple and Zul'Farrak have a run to choose.");return end
         if cmd=="run" then return end
         local on=not T.skipRun(here)
         T.choose(here,on and "skip" or here==229 and "ubrs" or "full")
@@ -1372,7 +1372,7 @@ routeCommand=function(cmd)
     if cmd=="help" then
         print("FQ Routes - /fqroute bosses for the boss screen, /fqroute go to follow the boss route, /fqroute arrow 1.2 or bosses 0.9 to resize, /fqroute opacity 40 for the boss screen background.")
         print("FQ Routes - /fqroute settings for every option of the arrow and the boss screen, with a preview.")
-        print("FQ Routes - /fqroute run asks again which run it is, in Blackrock Spire and the Sunken Temple. /fqroute skip switches the skip run on or off.")
+        print("FQ Routes - /fqroute run asks again which run it is, in Blackrock Spire, the Sunken Temple and Zul'Farrak. /fqroute skip switches the skip run on or off.")
         print("FQ Routes - /fqroute log on starts the combat log in every dungeon.")
         print("FQ Routes - /fqroute follow, stop, auto on or auto off. Use /fqrouteinfo last for reports.")
         print("Use /fqroute stock list or /fqroute stock follow 3 to remember a playback route.")

@@ -271,6 +271,8 @@ local function skipLine(id)
                 s.on,s.notes={},{}
                 for _,name in ipairs(s.bosses) do s.on[norm(name)]=true end
                 for name,note in pairs(s.here or {}) do s.notes[norm(name)]=note end
+                s.open={}
+                for name in pairs(s.free or {}) do s.open[norm(name)]=true end
             end
             return s
         end
@@ -297,6 +299,8 @@ function T.onRoute(id,b)
     if s and b.wing==s.wing then
         local v=skips(id.."skip")[b.key]
         if v~=nil then return v end
+        -- An optional boss you put on the full route is wanted here too.
+        if s.whole and b.optional and skips(id)[b.key]==true then return true end
         return s.on[b.key]==true
     end
     local v=skips(id)[b.key]
@@ -554,6 +558,14 @@ local function graph(id)
     job={id=id,size=size,live=live,run=coroutine.create(function()
         if s then paths=apartFrom(paths,s.zone) end
         if s and s.split then paths=parted(paths,s.split) end
+        if skipping and skipping.whole then
+            -- It has the whole run, so the normal line stays out.
+            local base,rest={},{}
+            local made=ns.RoutePaths[id]
+            while made do base[made]=true;for _,l in ipairs(made.links) do base[l]=true end;made=made.more end
+            for _,p in ipairs(paths) do if not base[p] then rest[#rest+1]=p end end
+            paths=rest
+        end
         if skipping then
             for _,link in ipairs(skipping.links) do paths[#paths+1]=link end
             paths[#paths+1]=skipping
@@ -967,6 +979,11 @@ local function onSpot(b)
     local s=T.onLedge and T.shortcut(ns.RouteBook.here())
     return s and s.notes[b.key] or b.here
 end
+-- What he needs first, unless the skip run goes around that.
+local function need(b)
+    local s=b.needs and T.skipRun(ns.RouteBook.here())
+    return not (s and s.open[b.key]) and b.needs or nil
+end
 -- What to do about a boss that is not always in the same place.
 local function find_him(b)
     if not b or not b.roam then return end
@@ -995,7 +1012,7 @@ function T.tick(f,why,now,face)
             A.say(target.name,("%.0f yd"):format(left),"")
             return
         end
-        if arrived and target then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or target.needs or "Shift+right-click to skip it");return end
+        if arrived and target then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or need(target) or "Shift+right-click to skip it");return end
         angle,left=hold(now)
         local blocked=ns.RouteBook.blocked()
         if angle and target and not blocked then
@@ -1032,7 +1049,7 @@ function T.tick(f,why,now,face)
     if far<7 and (math.abs(stop.z-f.z)<6 or target==wayOut and quicker[id] and quicker[id].here) then arrived=true elseif far>12 then arrived=nil end
     if target.places then lookFor(target,f,now);if T.replan then return end end
     if g.done and not arrived and now-planned>2.5 then plan(id,f,now);return end
-    if arrived then A.clear();if A.point then A.point() end;A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or target.needs or "Shift+right-click to skip it");return end
+    if arrived then A.clear();if A.point then A.point() end;A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or need(target) or "Shift+right-click to skip it");return end
     local x,y=g.x-f.x,g.y-f.y
     if A.point then A.point(x*x+y*y>=1 and math.atan2(y,x) or nil) end
     local how=g.lost and "back" or g.gap and "gap" or "route"
@@ -1049,7 +1066,7 @@ function T.tick(f,why,now,face)
         if d<900 then lake=d<36 and "Jump off here, into the water" or "Jump ahead, into the water" end
     end
     A.say(target.name,("%.0f yd"):format(max(far,g.left)),g.lost and "Back to the route" or s and s.text and jump(id) or lake or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and up<-.5 and "Drop ahead" or g.gap and "Unrecorded stretch, check the map"
-        or not face and not angle and "Walk forward" or jump(id) or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or target.needs or "")
+        or not face and not angle and "Walk forward" or jump(id) or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or need(target) or "")
 end
 
 -- Boss screen -------------------------------------------------------------
@@ -1153,7 +1170,10 @@ local runs={[229]={
     {key="skip",wing="ubrs",short="UBRS skip run",last="General Drakkisath",skip=true,tip="Pyroguard Emberseer, Solakar Flamewreath, then a jump onto the ledge below General Drakkisath. Nobody makes that jump without Aspect of the Pack."}},
     [109]={
     {key="full",short="Full run",last="Shade of Eranikus",tip="The trolls on the balconies, Jammal'an the Prophet, then the dragons. The arrow knows the way to Morphaz and the Shade of Eranikus."},
-    {key="skip",short="Shade skip run",last="Shade of Eranikus",skip=true,tip="Straight to Morphaz and the Shade of Eranikus, for Ysera's Tear. It leaves out the trolls and Jammal'an. A jump onto a ledge takes you past the dragonkin at the hall, any class can make it. Hunters dismiss their pet first. Walking in works too, then the arrow follows."}}}
+    {key="skip",short="Shade skip run",last="Shade of Eranikus",skip=true,tip="Straight to Morphaz and the Shade of Eranikus, for Ysera's Tear. It leaves out the trolls and Jammal'an. A jump onto a ledge takes you past the dragonkin at the hall, any class can make it. Hunters dismiss their pet first. Walking in works too, then the arrow follows."}},
+    [209]={
+    {key="full",short="Full run",last="Chief Ukorz Sandscalp",tip="All bosses, with the prisoners on the pyramid. Weegli blows up the door to Chief Ukorz Sandscalp."},
+    {key="skip",short="Pyramid skip run",last="Chief Ukorz Sandscalp",skip=true,tip="Leaves out the prisoners, Nekrum and Sezz'ziz. Climb up beside the closed door on foot, summon your mount on top and jump onto the ledge, then walk on over the door. It can take a few tries."}}}
 function T.choice(id)
     local c=ForeverQOLDB and ForeverQOLDB.runChoice
     if type(c)~="table" or c.map~=id then return end
@@ -1231,7 +1251,7 @@ local function buildAsk()
     function ask.update()
         if ask.map~=ns.RouteBook.here() then ask.open=nil;ask:Hide();return end
         if ask.map~=229 then
-            ask.note:SetText("Skip run: a jump from a ledge");ask.note:SetTextColor(.62,.68,.76)
+            ask.note:SetText(ask.map==209 and "Skip run: a jump on your mount" or "Skip run: a jump from a ledge");ask.note:SetTextColor(.62,.68,.76)
             return
         end
         local have=hunter()

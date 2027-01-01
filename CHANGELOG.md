@@ -1,3 +1,9 @@
+# 0.1.468 - Pyramid skip run in Zul'Farrak
+
+- Zul'Farrak now asks which run it is: the full run, or the pyramid skip run. The skip leaves out the prisoners, Nekrum and Sezz'ziz: climb up beside the closed door, mount on top and jump onto the ledge. The arrow tells you where.
+- Both runs leave Chief Ukorz by a better spot, which costs little or no health.
+- The dungeon run export says that the game hides mana during fights and the names of attackers in dungeons. Damage taken is shown by attack there.
+
 # 0.1.467 - Pick a report and it is made
 
 - Character Export: picking an export mode or a format makes the report right away, selected and ready for Ctrl+C. Pressing Enter in "My goal" makes it again with the new goal.

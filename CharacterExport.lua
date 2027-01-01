@@ -688,7 +688,7 @@ local function runSheet(r)
     local out={"My dungeon runs in World of Warcraft: Forever, exported "..tostring(r.metadata.timestamp).." with Forever QOL "..tostring(r.metadata.addonVersion).."."}
     local goal=exportGoal()
     if goal then out[#out+1]="MY GOAL: "..goal.."." end
-    out[#out+1]="Times are minutes:seconds. Gold is per run. Addons cannot count trash kills, and health only shows where the game lets an addon read it."
+    out[#out+1]="Times are minutes:seconds. Gold is per run. In dungeons the game hides health, mana during fights, trash kills and who hit me from addons, so damage taken is by attack only."
     out[#out+1]=""
     for _,run in ipairs(r.runs or {}) do out[#out+1]=run end
     if #(r.runs or {})==0 then out[#out+1]="No dungeon runs recorded yet." end
