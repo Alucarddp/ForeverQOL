@@ -1,3 +1,7 @@
+# 0.1.459 - A calm minimap
+
+- In some dungeons the game's own arrow at the edge of the minimap jumped around all the time, along with the markers the position comes from. It is now hidden while the tracker works.
+
 # 0.1.458 - A tracked quest no longer stops the arrow
 
 - A tracked quest or waypoint used to hold the map marker that the dungeon arrow and the recording need, until you clicked the red line. In dungeons they now let go of it by themselves, and you get them back when you leave. The quest stays in your log and in your list.

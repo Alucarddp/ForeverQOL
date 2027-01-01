@@ -138,7 +138,10 @@ function giveBack()
 end
 local outside=CreateFrame("Frame")
 outside:RegisterEvent("PLAYER_ENTERING_WORLD");outside:RegisterEvent("PLAYER_REGEN_ENABLED")
-outside:SetScript("OnEvent",function() if ForeverQOLDB and ForeverQOLDB.lentMarker then C_Timer.After(3,giveBack) end end)
+outside:SetScript("OnEvent",function(_,event)
+    if event=="PLAYER_ENTERING_WORLD" then E.unveil() end
+    if ForeverQOLDB and ForeverQOLDB.lentMarker then C_Timer.After(3,giveBack) end
+end)
 -- Damped Gauss-Newton on unsquared ranges; same observations as the baseline.
 local function refine(x,y,z,observations)
     local err
@@ -557,9 +560,31 @@ function E.tick(now)
     if not ok and E.inPull then E.haltPull("Combat API error");return end
     if not ok then E.enabled=false;pcall(E.suspend,now,"API unavailable");E.reason="API unavailable" end
 end
+-- The game points to the marker from the edge of the minimap, and that arrow jumps along
+-- with every switch. Pushed out far enough it is gone. That goes for every arrow at the
+-- edge, so only while the markers are in use.
+local veiled,plainSince
+local function veil(now)
+    local want=E.enabled and E.route and owned~=nil and true or false
+    if want then plainSince=nil elseif veiled then plainSince=plainSince or now end
+    if want==(veiled or false) or not want and now-plainSince<1.5 or InCombatLockdown() then return end
+    local M=C_Minimap
+    if not M or not M.SetMinimapInsetInfo or not M.ClearMinimapInsetInfo then return end
+    veiled=want
+    if ForeverQOLDB then ForeverQOLDB.minimapVeil=want or nil end
+    if want then pcall(M.SetMinimapInsetInfo,-1000,1000,100) else pcall(M.ClearMinimapInsetInfo) end
+end
+-- Left behind by a /reload in a dungeon. Also set anew after every loading screen.
+function E.unveil()
+    if ForeverQOLDB and ForeverQOLDB.minimapVeil then
+        ForeverQOLDB.minimapVeil,veiled,plainSince=nil,nil,nil
+        if C_Minimap and C_Minimap.ClearMinimapInsetInfo then pcall(C_Minimap.ClearMinimapInsetInfo) end
+    end
+end
 local watch=CreateFrame("Frame")
 watch:SetScript("OnUpdate",function()
     E.frame=E.frame+1
+    veil(GetTime())
     local t=E.test
     if t and not t.x1 and E.frame-(E.frameAt or 0)>=E.need then t.x1,t.y1=center() end
     if not E.passive then return end
