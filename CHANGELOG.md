@@ -1,3 +1,7 @@
+# 0.1.470 - Only my party
+
+- The Buff assignments window has a check box "Only my party". It shows only the classes that are with you now, or just your own when you are alone. It works in both styles and in a raid.
+
 # 0.1.469 - Steadier arrows
 
 - The small arrow on the minimap keeps going while you turn the camera. It used to freeze on the old direction for up to four seconds and then vanish.

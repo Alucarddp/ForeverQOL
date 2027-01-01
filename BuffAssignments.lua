@@ -219,6 +219,32 @@ end
 
 ForeverQOLBuffRecipientKey=key
 
+-- Who is in the group now, yourself included: {WARRIOR=true,...}, and "PALADIN+" when
+-- one of them may want the blessing of the other kind. The second value is true while
+-- somebody cannot be read yet.
+function ForeverQOLGroupClasses()
+    local out,unknown={},nil
+    for _,unit in ipairs(ForeverQOLGroupUnits and (ForeverQOLGroupUnits()) or {"player"}) do
+        local _,class=read(UnitClass,unit)
+        if type(class)~="string" then unknown=true
+        else
+            out[class]=true
+            if others[class] then
+                local role=read(UnitGroupRolesAssigned,unit)
+                local other
+                if class~="PALADIN" then other=role~="HEALER"
+                else
+                    local scoring=unit=="player" and ForeverQOLScoring
+                    local own=scoring and scoring.detectedFinderRole and scoring.detectedFinderRole()
+                    other=healingPaladin(unit) or not own and role~="TANK" and role~="DAMAGER"
+                end
+                if other then out[class.."+"]=true end
+            end
+        end
+    end
+    return out,unknown
+end
+
 local targetClasses={WARRIOR=true,PALADIN=true,HUNTER=true,ROGUE=true,PRIEST=true,SHAMAN=true,MAGE=true,WARLOCK=true,DRUID=true}
 function ForeverQOLGetClassBuffSelection(class)
     local p=profile(); local mode=p and type(p.classes)=="table" and p.classes[class]

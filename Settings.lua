@@ -400,8 +400,8 @@ local function assignments(parent,page,y,compact)
         {"PRIEST","Priest"},{"SHAMAN","Shaman"},{"MAGE","Mage"},{"WARLOCK","Warlock"},{"DRUID","Druid"}}
     local size=compact and 24 or 26
     -- The icon is the button: lit when chosen, grey when not.
-    local function choice(targetClass,label,mode,x,y,icon,other)
-        local b=CreateFrame("Button",nil,c)
+    local function choice(targetClass,label,mode,x,y,icon,other,parent)
+        local b=CreateFrame("Button",nil,parent or c)
         b:SetSize(size+4,size+4); b:SetPoint("TOPLEFT",x,y)
         b.buffClass=targetClass; b.buffMode=mode
         local skip=mode=="off"
@@ -481,51 +481,66 @@ local function assignments(parent,page,y,compact)
     end
     for j,buff in ipairs(buffs) do heading(buff[4] or buff[2],j) end
     heading("Skip",4)
-    for i=1,#classes,2 do
+    -- In the small window every line is a frame of its own, so it can leave some out.
+    local lines={}
+    local function line(key)
+        if not compact then return end
+        local f=CreateFrame("Frame",nil,c); f:SetSize(313,stepY); f.key=key
+        f.stripe=f:CreateTexture(nil,"BACKGROUND",nil,2); f.stripe:SetPoint("TOPLEFT",10,1); f.stripe:SetSize(313,stepY)
+        f.stripe:SetColorTexture(1,1,1,.06)
+        lines[#lines+1]=f
+        return f
+    end
+    for i=1,compact and 0 or #classes,2 do
         local stripe=c:CreateTexture(nil,"BACKGROUND",nil,2)
         stripe:SetPoint("TOPLEFT",10,-startY-(i-1)*stepY+1)
-        stripe:SetSize(compact and 313 or 426,stepY)
-        if compact then stripe:SetColorTexture(1,1,1,.06) else stripe:SetColorTexture(.23,.37,.53,.18) end
+        stripe:SetSize(426,stepY)
+        stripe:SetColorTexture(.23,.37,.53,.18)
     end
+    local rows={}
+    for i,entry in ipairs(classes) do rows[i]=line(entry[1]) end
     -- Specs that want another blessing than the rest of their class.
     if class=="PALADIN" then
         for i,entry in ipairs({{"PRIEST","Shadow Priest","Shadow"},{"DRUID","Feral, Balance","Druid DPS"},
             {"SHAMAN","Shaman DPS","Sham. DPS"},{"PALADIN","Holy Paladin","Holy Pal."}}) do
-            local left,rowY=compact and 0 or 448,compact and -startY-(#classes+i-1)*stepY or -167-i*32
-            local name=text(c,compact and entry[3] or entry[2],left+45,rowY-8,compact and startX-46 or 96,"GameFontHighlightSmall")
+            local row=line(entry[1].."+")
+            local left,rowY=compact and 0 or 448,compact and 0 or -167-i*32
+            local name=text(row or c,compact and entry[3] or entry[2],left+45,rowY-8,compact and startX-46 or 96,"GameFontHighlightSmall")
             name:SetWordWrap(false)
             local color=RAID_CLASS_COLORS and RAID_CLASS_COLORS[entry[1]]
             if color then name:SetTextColor(color.r,color.g,color.b) end
             local coords=CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[entry[1]]
             if coords then
-                local icon=c:CreateTexture(nil,"ARTWORK"); icon:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
+                local icon=(row or c):CreateTexture(nil,"ARTWORK"); icon:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
                 icon:SetTexCoord(unpack(coords)); icon:SetSize(22,22); icon:SetPoint("TOPLEFT",left+16,rowY-4)
             end
-            for j,buff in ipairs(buffs) do choice(entry[1],entry[2]..": "..buff[2],buff[1],(compact and startX or 600)+(j-1)*(compact and stepX or 40),rowY,buff[3],true) end
-            choice(entry[1],"Skip "..entry[2],"off",(compact and startX or 600)+3*(compact and stepX or 40),rowY,nil,true)
+            for j,buff in ipairs(buffs) do choice(entry[1],entry[2]..": "..buff[2],buff[1],(compact and startX or 600)+(j-1)*(compact and stepX or 40),rowY,buff[3],true,row) end
+            choice(entry[1],"Skip "..entry[2],"off",(compact and startX or 600)+3*(compact and stepX or 40),rowY,nil,true,row)
         end
     end
+    local legend
     if compact then
-        local legend=text(c,"Lit = always cast.   None lit = Auto.",16,-startY-(#classes+(class=="PALADIN" and 4 or 0))*stepY-6,300,"GameFontHighlightSmall")
+        legend=text(c,"Lit = always cast.   None lit = Auto.",16,0,300,"GameFontHighlightSmall")
         legend:SetTextColor(.72,.81,.92)
     end
     for i,entry in ipairs(classes) do
         local targetClass,label=entry[1],entry[2]
-        local rowY=-startY-(i-1)*stepY
-        local name=text(c,label,45,rowY-8,startX-50,"GameFontHighlightSmall")
+        local row=rows[i]
+        local rowY=compact and 0 or -startY-(i-1)*stepY
+        local name=text(row or c,label,45,rowY-8,startX-50,"GameFontHighlightSmall")
         name:SetWordWrap(false)
         local color=RAID_CLASS_COLORS and RAID_CLASS_COLORS[targetClass]
         if color then name:SetTextColor(color.r,color.g,color.b) end
         local coords=CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[targetClass]
         if coords then
-            local icon=c:CreateTexture(nil,"ARTWORK"); icon:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
+            local icon=(row or c):CreateTexture(nil,"ARTWORK"); icon:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
             icon:SetTexCoord(unpack(coords)); icon:SetSize(22,22); icon:SetPoint("TOPLEFT",16,rowY-4)
         end
 
         for j,buff in ipairs(buffs) do
-            choice(targetClass,buff[2],buff[1],startX+(j-1)*stepX,rowY,buff[3])
+            choice(targetClass,buff[2],buff[1],startX+(j-1)*stepX,rowY,buff[3],nil,row)
         end
-        choice(targetClass,"Skip "..label,"off",startX+3*stepX,rowY)
+        choice(targetClass,"Skip "..label,"off",startX+3*stepX,rowY,nil,nil,row)
         if not compact and class then
             local status=text(c,"",366,rowY-8,76,"GameFontHighlightSmall")
             status:SetTextColor(.65,.76,.88)
@@ -538,10 +553,25 @@ local function assignments(parent,page,y,compact)
             end
         end
     end
+    -- Puts the wanted lines below each other. Returns the height that takes.
+    return function(wanted)
+        local n=0
+        for _,f in ipairs(lines) do
+            local on=not wanted or wanted[f.key]==true
+            f:SetShown(on)
+            if on then
+                f:ClearAllPoints(); f:SetPoint("TOPLEFT",0,-startY-n*stepY)
+                n=n+1; f.stripe:SetShown(n%2==1)
+            end
+        end
+        legend:ClearAllPoints(); legend:SetPoint("TOPLEFT",16,-startY-n*stepY-6)
+        return startY+n*stepY+22
+    end
 end
+local FILTER=25 -- height of the line with the check box
 -- The same assignments, sorted by blessing: one line per blessing with the classes
 -- that get it. Paladins only, a Priest can give one class several buffs.
-local function byBlessing(parent,page,resize)
+local function byBlessing(parent,page,resize,wanted)
     local lines={{"might","Might","Spell_Holy_FistOfJustice"},{"wisdom","Wisdom","Spell_Holy_SealOfWisdom"},
         {"kings","Kings","Spell_Magic_MageArmor"},{"off","Skip"},{"auto","Auto","INV_Misc_QuestionMark"}}
     local tiles={{"WARRIOR","Warrior"},{"PALADIN","Paladin"},{"HUNTER","Hunter"},{"ROGUE","Rogue"},{"PRIEST","Priest"},
@@ -667,18 +697,22 @@ local function byBlessing(parent,page,resize)
     end
     page.updates[#page.updates+1]=function()
         if not parent:IsShown() then return end
-        local members={}
+        local members,only={},wanted()
         for _,tile in ipairs(tiles) do
-            local mode=value(tile)
-            members[mode]=members[mode] or {}
-            table.insert(members[mode],tile)
+            local on=not only or only[tile.class..(tile.spec and "+" or "")]==true
+            tile.button:SetShown(on)
+            if on then
+                local mode=value(tile)
+                members[mode]=members[mode] or {}
+                table.insert(members[mode],tile)
+            end
             tile.button:SetEnabled(not combat()); tile.button:SetAlpha(combat() and .45 or tile==held and .3 or 1)
         end
         -- No wider than five icons need.
         local names=ForeverQOLDB.assignmentNames~=false
         local left=names and 94 or 36
         local width=left+PER*(SIZE+GAP)-GAP+9
-        local y,shown,full=-27,0,false
+        local y,shown=-27,0
         for i,line in ipairs(lines) do
             local list=members[line[1]] or {}
             -- Skip and Auto only when somebody is in them.
@@ -691,7 +725,6 @@ local function byBlessing(parent,page,resize)
                 -- More than fit on one line are spread evenly: 7 become 4 and 3.
                 local per=math.max(1,math.ceil(#list/rows))
                 local high=rows*(SIZE+GAP)+GAP
-                full=#list-(rows-1)*per==PER
                 line.top,line.high=y,high
                 line.glow:ClearAllPoints(); line.glow:SetPoint("TOPLEFT",5,y); line.glow:SetSize(width-10,high)
                 line.back:ClearAllPoints(); line.back:SetPoint("TOPLEFT",5,y); line.back:SetSize(width-10,high)
@@ -705,8 +738,8 @@ local function byBlessing(parent,page,resize)
             end
             line.back:SetShown(on and shown%2==1)
         end
-        -- Room at the bottom when a full line would sit under the corner that sizes it.
-        resize(width,-y+(full and not ForeverQOLDB.assignmentLocked and 14 or 6))
+        -- Below it the check box, next to the corner that sizes the window.
+        resize(width,-y+FILTER)
     end
 end
 function ForeverQOLOpenMiniAssignments()
@@ -717,12 +750,27 @@ function ForeverQOLOpenMiniAssignments()
         miniPage={updates={},buttons={}}
         local paladin=ForeverQOLBuffClass()=="PALADIN"
         local grid,sorted,window
-        local wide,full=mini:GetWidth(),mini:GetHeight()-8
+        local wide=mini:GetWidth()
+        -- The classes to show, or nothing for all of them.
+        local before,waiting
+        local function wanted()
+            if not ForeverQOLDB.assignmentParty then before=nil; return end
+            local now,unknown=ForeverQOLGroupClasses()
+            if unknown then
+                -- Someone is still loading: keep what was there, and look again.
+                for class in pairs(before or {}) do now[class]=true end
+                if not waiting then
+                    waiting=true
+                    C_Timer.After(2,function() waiting=nil; if mini:IsShown() then refresh() end end)
+                end
+            end
+            before=now
+            return now
+        end
         local function sort() return paladin and ForeverQOLDB.assignmentStyle=="blessing" end
         local function apply()
             grid:SetShown(not sort())
             if sorted then sorted:SetShown(sort()) end
-            if not sort() then window.fit(wide,full) end
             refresh()
         end
         window=ForeverQOLFloat(mini,"assignment","Buff assignments",{hint=paladin and "Style, background and size" or nil,
@@ -742,14 +790,36 @@ function ForeverQOLOpenMiniAssignments()
             end or nil})
         -- The title is lower than on the settings page, so the table moves up a bit.
         grid=CreateFrame("Frame",nil,mini); grid:SetPoint("TOPLEFT",0,8); grid:SetPoint("BOTTOMRIGHT")
-        assignments(grid,miniPage,0,true)
+        local arrange=assignments(grid,miniPage,0,true)
+        miniPage.updates[#miniPage.updates+1]=function()
+            -- It hangs 8 higher than the window.
+            if grid:IsShown() then window.fit(wide,arrange(wanted())-8+FILTER) end
+        end
+        local only=CreateFrame("CheckButton",nil,mini,"UICheckButtonTemplate")
+        only:SetSize(20,20); only:SetPoint("BOTTOMLEFT",6,3)
+        local label=mini:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        label:SetPoint("LEFT",only,"RIGHT",1,0); label:SetShadowOffset(1,-1); label:SetShadowColor(0,0,0,1)
+        only:SetHitRectInsets(0,-84,0,0)
+        only:SetScript("OnClick",function(self) ForeverQOLDB.assignmentParty=self:GetChecked() and true or nil; refresh() end)
+        only:SetScript("OnEnter",function(self)
+            GameTooltip:SetOwner(self,"ANCHOR_RIGHT"); GameTooltip:SetText(label:GetText(),1,.82,.25)
+            GameTooltip:AddLine("Shows only the classes that are with you now. On your own that is just you. The others keep their buffs, you only do not see them.",1,1,1,true)
+            GameTooltip:Show()
+        end)
+        only:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        miniPage.updates[#miniPage.updates+1]=function()
+            only:SetChecked(ForeverQOLDB.assignmentParty==true)
+            label:SetText(IsInRaid and IsInRaid() and "Only my raid" or "Only my party")
+        end
         if paladin then
             sorted=CreateFrame("Frame",nil,mini); sorted:SetAllPoints()
-            byBlessing(sorted,miniPage,window.fit)
+            byBlessing(sorted,miniPage,window.fit,wanted)
         end
         apply()
         mini:RegisterEvent("PLAYER_REGEN_ENABLED")
         mini:RegisterEvent("PLAYER_REGEN_DISABLED")
+        mini:RegisterEvent("GROUP_ROSTER_UPDATE")
+        mini:RegisterEvent("PLAYER_ROLES_ASSIGNED")
         mini:SetScript("OnEvent",function() if mini:IsShown() then refresh() end end)
     end
     mini:Show()
