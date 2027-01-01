@@ -73,7 +73,10 @@ local roams={[34]={["targorr the dread"]={x=130,y=0,z=-25.8},["dextren ward"]={x
 local needs={[429]={["immolthar"]="All 5 crystals must be off",
         ["guard slipkik"]="Door key is in Fengus's chest",["captain kromcrush"]="Guard Mol'dar has the door key"},
     [229]={["pyroguard emberseer"]="Door opens after all 7 side rooms"},
-    [230]={magmus="Light both braziers to open the door"}}
+    [230]={magmus="Light both braziers to open the door"},
+    [109]={morphaz="Jammal'an the Prophet opens the door",["shade of eranikus"]="Kill the dragonkin first, or they join in"}}
+-- Two that are one fight: the game only names the first.
+local pairsUp={[109]={hazzas="Morphaz"}}
 local onArrival={[429]={["guard slipkik"]="Shift+right-click to skip it",["captain kromcrush"]="Shift+right-click to skip it"},
     [229]={["pyroguard emberseer"]="Kill the Incarcerators to free him"}}
 -- Entrances of wings without a ready-made route, for the way out.
@@ -151,7 +154,7 @@ function T.list(id)
             if not have then out[#out+1]={name=b.name,npc=b.npc,optional=extra,key=norm(b.name),learned=b} end
         end
         for _,b in ipairs(out) do b.spot=spots[id] and spots[id][b.key];b.roam=roams[id] and roams[id][b.key];b.needs=needs[id] and needs[id][b.key];b.here=onArrival[id] and onArrival[id][b.key]
-            b.places=places[id] and places[id][b.key]
+            b.places=places[id] and places[id][b.key];b.with=pairsUp[id] and pairsUp[id][b.key]
             if b.places then b.spot,b.here=b.places[1],"In a house here, if he is up" end
         end
         lists[id]=out
@@ -201,7 +204,8 @@ local function skipLine(id)
         local s=made.skip
         if s then
             if not s.on then
-                s.on,s.notes={},{}
+                s.on,s.notes,s.free={},{},{}
+                for _,name in ipairs(s.open or {}) do s.free[norm(name)]=true end
                 for _,name in ipairs(s.bosses) do s.on[norm(name)]=true end
                 for name,note in pairs(s.here or {}) do s.notes[norm(name)]=note end
             end
@@ -219,6 +223,11 @@ end
 -- with a Hunter in the group.
 function T.shortcut(id)
     return T.skipRun(id) or T.on and T.manual and T.ledge and skipLine(id) or nil
+end
+-- What a boss needs first. On a skip run that can be just what you leave out.
+local function wants(id,b)
+    local s=T.skipRun(id)
+    return not (s and s.free[b.key]) and b.needs or nil
 end
 local function skips(id)
     ForeverQOLDB.bossRoute=type(ForeverQOLDB.bossRoute)=="table" and ForeverQOLDB.bossRoute or {}
@@ -261,7 +270,7 @@ function T.dead(id,b)
     local r=run()
     if r and r.map==id then
         if r.uid~=killedRun then killedRun,killed,seen=r.uid,{},{} end
-        for _,kill in pairs(r.bosses or {}) do if text(kill.name) and same(kill.name,b.name) then return true end end
+        for _,kill in pairs(r.bosses or {}) do if text(kill.name) and (same(kill.name,b.name) or b.with and same(kill.name,b.with)) then return true end end
     end
     return killed[b.key]==true or r and r.map==id and type(r.found)=="table" and r.found[b.key]==true or false
 end
@@ -416,6 +425,37 @@ local function apartFrom(paths,z)
     end
     return out
 end
+-- Paths without the steps through this box. What lies on both sides is no longer joined.
+local function parted(paths,z,sure)
+    local out={}
+    local function inside(a,b)
+        for i=0,8 do
+            local t=i/8
+            local x,y=a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t
+            if x>z[1] and x<z[2] and y>z[3] and y<z[4] and a.z+(b.z-a.z)*t>z[5] then return true end
+        end
+    end
+    for _,p in ipairs(paths) do
+        local cuts={}
+        if (p.sure or false)==sure then
+            for i=2,#p do if inside(p[i-1],p[i]) then cuts[#cuts+1]=i end;if i%16==0 then pause() end end
+        end
+        if not cuts[1] then out[#out+1]=p
+        else
+            cuts[#cuts+1]=#p+1
+            local from=1
+            for _,i in ipairs(cuts) do
+                if i-from>1 then
+                    local q={name=p.name,sure=p.sure,extra=p.extra}
+                    for k=from,i-1 do q[#q+1]=p[k] end
+                    out[#out+1]=q
+                end
+                from=i
+            end
+        end
+    end
+    return out
+end
 -- The map of this dungeon, or nothing while the first one is being made.
 local mapCut
 local function graph(id)
@@ -434,7 +474,9 @@ local function graph(id)
     local s,skipping=skipLine(id),cut
     job={id=id,size=size,live=live,run=coroutine.create(function()
         if s then paths=apartFrom(paths,s.zone) end
+        if s and s.split then paths=parted(paths,s.split,false) end
         if skipping then
+            if skipping.door then paths=parted(paths,skipping.door,true) end
             for _,link in ipairs(skipping.links) do paths[#paths+1]=link end
             paths[#paths+1]=skipping
         end
@@ -697,7 +739,7 @@ function T.start(b)
     T.on,T.manual,T.replan,T.dirty,T.map=true,b,true,true,id
     T.looked=nil
     local s=b and not b.stop and skipLine(id)
-    T.ledge=s and norm(s.last)==b.key and T.hunter() or nil
+    T.ledge=s and s.buff and norm(s.last)==b.key and T.hunter() or nil
     remember()
     guide,target,arrived=nil,b,nil
     ns.RouteArrow.stop=function() T.off() end
@@ -743,7 +785,7 @@ local function plan(id,f,now)
     T.onLedge=on and (to.x-on.x)^2+(to.y-on.y)^2+(to.z-on.z)^2<9 or nil
     if s and s.jump then
         for _,p in ipairs(guide.path) do
-            if (p.x-s.jump.x)^2+(p.y-s.jump.y)^2<4 then guide.jump=p.at;break end
+            if (p.x-s.jump.x)^2+(p.y-s.jump.y)^2<4 then guide.jump=p.at;if s.text then guide.hold=p.at end;break end
         end
     end
 end
@@ -829,6 +871,7 @@ local function jump(id)
     local s=guide and guide.jump and T.shortcut(id)
     local left=s and guide.joined and not guide.lost and guide.jump-guide.s
     if not left or left<-3 or left>70 then return end
+    if s.text then return s.text[left<12 and 1 or 2] end
     local ready=s.buff and C_UnitAuras and read(C_UnitAuras.GetPlayerAuraBySpellID,s.buff)~=nil
     if ready then return left<12 and "Run and jump onto the ledge" or s.need.." is on, jump ahead" end
     return left<12 and "Jump: needs "..s.need or "Jump ahead: needs "..s.need
@@ -866,7 +909,7 @@ function T.tick(f,why,now,face)
             A.say(target.name,("%.0f yd"):format(left),"")
             return
         end
-        if arrived and target then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or target.needs or "Shift+right-click to skip it");return end
+        if arrived and target then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or wants(id,target) or "Shift+right-click to skip it");return end
         angle,left=hold(now)
         local blocked=ns.RouteBook.blocked()
         if angle and target and not blocked then
@@ -890,7 +933,10 @@ function T.tick(f,why,now,face)
     if not guide or not target then
         A.clear()
         if T.replan or not target then A.say(target and target.name or "Next boss","","Working out the route")
-        else A.say(target.name,"","Walk back to a recorded part of the dungeon") end
+        else
+            local s=target==wayOut and T.skipRun(id)
+            A.say(target.name,"",s and s.back or "Walk back to a recorded part of the dungeon")
+        end
         return
     end
     local g=ns.RouteFollow.update(guide,f,now)
@@ -902,7 +948,7 @@ function T.tick(f,why,now,face)
     if far<7 and math.abs(stop.z-f.z)<6 then arrived=true elseif far>12 then arrived=nil end
     if target.places then lookFor(target,f,now);if T.replan then return end end
     if g.done and not arrived and now-planned>2.5 then plan(id,f,now);return end
-    if arrived then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or target.needs or "Shift+right-click to skip it");return end
+    if arrived then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or wants(id,target) or "Shift+right-click to skip it");return end
     local x,y=g.x-f.x,g.y-f.y
     local how=g.lost and "back" or g.gap and "gap" or "route"
     if g.lost then last=nil elseif face then last={t=now,face=face,left=max(far,g.left)};walked,coastAt=0,now end
@@ -912,8 +958,9 @@ function T.tick(f,why,now,face)
     if face and x*x+y*y>=1 then A.aim(math.atan2(y,x)-face,how)
     elseif angle then A.aim(angle,how,true)
     else A.lose() end
-    A.say(target.name,("%.0f yd"):format(max(far,g.left)),g.lost and "Back to the route" or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and up<-.5 and "Drop ahead" or g.gap and "Unrecorded stretch, check the map"
-        or not face and not angle and "Walk forward" or jump(id) or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or target.needs or "")
+    local s=guide.hold and not g.lost and T.shortcut(id)
+    A.say(target.name,("%.0f yd"):format(max(far,g.left)),g.lost and "Back to the route" or s and s.text and jump(id) or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and up<-.5 and "Drop ahead" or g.gap and "Unrecorded stretch, check the map"
+        or not face and not angle and "Walk forward" or jump(id) or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or wants(id,target) or "")
 end
 
 -- Boss screen -------------------------------------------------------------
@@ -1014,7 +1061,10 @@ end
 local runs={[229]={
     {key="lbrs",wing="lbrs",short="LBRS",last="Overlord Wyrmthalak",tip="From Highlord Omokk to Overlord Wyrmthalak."},
     {key="ubrs",wing="ubrs",short="UBRS",last="General Drakkisath",tip="The full clear, from Pyroguard Emberseer to General Drakkisath."},
-    {key="skip",wing="ubrs",short="UBRS skip run",last="General Drakkisath",skip=true,tip="Pyroguard Emberseer, Solakar Flamewreath, then a jump onto the ledge below General Drakkisath. Nobody makes that jump without Aspect of the Pack."}}}
+    {key="skip",wing="ubrs",short="UBRS skip run",last="General Drakkisath",skip=true,tip="Pyroguard Emberseer, Solakar Flamewreath, then a jump onto the ledge below General Drakkisath. Nobody makes that jump without Aspect of the Pack."}},
+    [109]={
+    {key="full",short="Full run",last="Shade of Eranikus",tip="The trolls on the balconies, Jammal'an the Prophet, then the dragons. The arrow knows the way to Morphaz and the Shade of Eranikus."},
+    {key="skip",short="Shade skip run",last="Shade of Eranikus",skip=true,tip="Straight to Morphaz and the Shade of Eranikus, for Ysera's Tear. It leaves out the trolls and Jammal'an, with a jump across into the dragons' hall."}}}
 function T.choice(id)
     local c=ForeverQOLDB and ForeverQOLDB.runChoice
     if type(c)~="table" or c.map~=id then return end
@@ -1085,12 +1135,16 @@ local function buildAsk()
     never:SetScript("OnLeave",function(self) self.text:SetTextColor(.62,.68,.76) end)
     never:SetScript("OnClick",function()
         ForeverQOLDB.askRun=false;ask.open=nil;ask:Hide()
-        print("FQ Routes - LBRS or UBRS is no longer asked. /fqroute run opens the question, the cog of the boss screen switches it back on.")
+        print("FQ Routes - You are no longer asked which run it is. /fqroute run opens the question, the cog of the boss screen switches it back on.")
     end)
     ask.never=never
     local tick=0
     function ask.update()
         if ask.map~=ns.RouteBook.here() then ask.open=nil;ask:Hide();return end
+        if ask.map~=229 then
+            ask.note:SetText("The skip run has a jump");ask.note:SetTextColor(.62,.68,.76)
+            return
+        end
         local have=hunter()
         ask.note:SetText(have and "Hunter in your group" or "Skip run: no Hunter in your group")
         ask.note:SetTextColor(have and .45 or 1,have and 1 or .60,have and .55 or .45)
@@ -1111,6 +1165,7 @@ local function dressAsk()
     if type(at)=="table" and type(at.x)=="number" and type(at.y)=="number" then ask:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",at.x/s,at.y/s)
     else ask:SetPoint("TOP",UIParent,"TOP",0,-170/s) end
 end
+function T.hasRuns(id) return id and runs[id]~=nil or false end
 -- Opens the question. By hand it always opens, else only where it is wanted.
 -- Picked by hand: the arrow sets off with it, without Start route.
 function T.pick(id,option)
@@ -1131,6 +1186,8 @@ function T.ask(force)
         b.option=o;b:SetShown(o~=nil)
         if o then b:SetText(o.short) end
     end
+    local short=(3-#list)*24
+    ask:SetHeight(140-short);ask.note:ClearAllPoints();ask.note:SetPoint("TOPLEFT",PAD,-101+short)
     dressAsk();ask.update()
     -- Never in the way of a fight. It comes back after that.
     ask:SetShown(force or not InCombatLockdown())

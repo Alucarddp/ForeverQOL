@@ -118,9 +118,12 @@ function F.update(g,f,now)
         end
         if ok then break end
     end
+    -- A place to stand on before going on, such as the edge of a jump: no short cut there.
+    local wait=g.hold and g.joined and not g.lost and g.s<g.hold-1
+    if wait and path[k].at>g.hold then goal,k=spot(path,g.hold) end
     -- Where the route doubles back, the spot ahead can be right here. That bit
     -- counts as walked, unless a named stop lies on it: then go there first.
-    if g.joined and not g.lost then
+    if g.joined and not g.lost and not (wait and g.hold-g.s<12) then
         local far=4
         while (goal.x-f.x)^2+(goal.y-f.y)^2<9 and far<40 and g.s+far<path.length do
             local stop

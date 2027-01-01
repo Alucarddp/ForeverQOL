@@ -1,3 +1,10 @@
+# 0.1.452 - Sunken Temple
+
+- The arrow knows the Sunken Temple: from the entrance to Morphaz and the Shade of Eranikus.
+- On the way in it asks which run it is. The Shade skip run leaves out the trolls and Jammal'an the Prophet, for Ysera's Tear from In Demand - Titan Relics. The arrow stops you at the spot to climb up and jump across.
+- Took the stairs down to the pit by mistake? The arrow leads back up.
+- Killing Morphaz now ticks off Hazzas as well.
+
 # 0.1.451 - One big scan, then quick ones
 
 - Auction upgrades remembers what each item is worth for your spec, instead of what was no upgrade for the gear you wore. New gear no longer means scanning the slot again, and after a level it only adds the items you can now wear. Small changes to the stat weights are fine too.
