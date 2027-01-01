@@ -1,3 +1,10 @@
+# 0.1.449 - A calmer, tighter group list
+
+- A group that fills up, loses its open spot for you or is no longer listed turns grey with the reason for three seconds before it leaves the list.
+- One listing that cannot be read for a moment, or a fight, no longer empties the whole list.
+- Smaller rows: what the group needs, where the leader is and the note share one text, so about twice as many groups fit. Less empty space around the list.
+- The line above the list also counts listings that left since your search.
+
 # 0.1.448 - A light for the tracker
 
 - The bottom line of the boss screen shows with a light whether the arrow knows where you are: green for tracking, orange while it is finding you, red when it cannot, with the reason. Recording details moved to its tooltip.

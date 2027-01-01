@@ -131,13 +131,24 @@ local drawing=false
 local contentHeight=1
 local metrics={passes=0,reads=0,memberReads=0,draws=0,maxSlice=0}
 local function clock() return debugprofilestop and debugprofilestop() or 0 end
+-- What happens to listings between two searches. known: the last readable copy
+-- of each. gone: rows that turned grey and leave at their time. touched: changed
+-- since the last drawing. unread: to be tried again, with the number of tries.
+local life={known={},gone={},touched={},unread={},tries={},why={},stay=3}
 local function invalidate(full,id)
-    if full then cache={}; activityCache={} elseif id then cache[id]=nil end
+    if full then cache={}; activityCache={} elseif id then cache[id]=nil; life.touched[id]=true end
     job=nil; needsRefresh=true
+end
+-- Another search: nothing of the previous one counts any more.
+local function startOver()
+    life.known,life.gone,life.touched,life.unread,life.tries,life.why={},{},{},{},{},{}
+    life.fresh=true
+    life.fadeAt,life.retryAt=nil,nil
+    invalidate(true)
 end
 local function onBrowseOpen()
     db.upperOtherCollapsed=true
-    invalidate(true)
+    startOver()
 end
 local function public(v) return not issecretvalue or not issecretvalue(v) end
 local function kind(v,t) return public(v) and type(v)==t end
@@ -253,10 +264,11 @@ end
 local function result(id)
     if not kind(id,"number") then return nil,true end
     metrics.reads=metrics.reads+1
-    local info=read(C_LFGList.GetSearchResultInfo,id)
-    if not kind(info,"table") then return nil,false end
+    local ok,info=pcall(C_LFGList.GetSearchResultInfo,id)
+    if not ok or not public(info) then return nil,true end
+    if type(info)~="table" then return nil,"missing" end
     if not kind(info.numMembers,"number") or not public(info.hasSelf) or not public(info.isDelisted) then return nil,true end
-    if info.isDelisted then return end
+    if info.isDelisted then return nil,false,info.numMembers end
     if info.numMembers<1 then return nil,true end
     local lister=text(info.leaderName)
     if lister=="" then lister=nil end
@@ -518,7 +530,8 @@ local function collect()
         local copy,keep={},{}
         for _,id in ipairs(ids) do copy[#copy+1]=id; if kind(id,"number") then keep[id]=true end end
         for id in pairs(cache) do if not keep[id] then cache[id]=nil end end
-        job={ids=copy,total=kind(total,"number") and total or #copy,index=1,items={},hidden={},grouped=yes(read(IsInGroup))}
+        for id in pairs(life.known) do if not keep[id] then life.known[id]=nil end end
+        job={why={},unread=0,ids=copy,total=kind(total,"number") and total or #copy,index=1,items={},hidden={},grouped=yes(read(IsInGroup))}
         job.activities={}
         for _,id in ipairs(LFGBrowseFrame.ActivityDropdown.selectedValues) do
             job.activities[#job.activities+1]=id
@@ -532,13 +545,30 @@ local function collect()
         if not kind(id,"number") then job.blocked=true; break end
         local saved=cache[id]
         if not saved then
-            local item,restricted=result(id)
-            saved={item=item,restricted=restricted}; cache[id]=saved
+            local item,restricted,size=result(id)
+            if item then life.known[id]=item; life.tries[id]=nil
+            elseif restricted then
+                -- One listing that cannot be read for a moment keeps its last
+                -- state and never empties the list. Without an answer it is gone.
+                local tries=(life.tries[id] or 0)+1
+                life.tries[id]=tries
+                if restricted=="missing" and tries>2 then restricted=false
+                else
+                    item=life.known[id]
+                    life.unread[id]=true
+                    life.retryAt=life.retryAt or GetTime()+2
+                end
+            end
+            saved={item=item,restricted=restricted and not item,size=size}; cache[id]=saved
             count=count+1
         end
-        if saved.restricted then job.blocked=true; break end
+        if saved.restricted then
+            job.unread=job.unread+1
+            job.hidden.unread=(job.hidden.unread or 0)+1
+        elseif not saved.item then job.hidden.gone=(job.hidden.gone or 0)+1 end
         if saved.item then
             local item=saved.item
+            item.order=job.index
             local include=#job.activities==0
             for _,activity in ipairs(job.activities) do
                 if item.activityIDs and item.activityIDs[activity] then include=true; break end
@@ -556,7 +586,7 @@ local function collect()
                 end
                 local ok,why=matches(item,job.grouped,upper)
                 if ok then job.items[#job.items+1]=item
-                elseif why then job.hidden[why]=(job.hidden[why] or 0)+1 end
+                elseif why then job.hidden[why]=(job.hidden[why] or 0)+1; job.why[id]=why end
             else job.hidden.dungeon=(job.hidden.dungeon or 0)+1 end
         end
         job.index=job.index+1
@@ -565,6 +595,8 @@ local function collect()
     metrics.maxSlice=math.max(metrics.maxSlice,clock()-started)
     if job.blocked or job.index>#job.ids then
         local done=job; job=nil
+        life.why=done.why
+        if #done.ids>0 and done.unread==#done.ids then done.blocked=true end
         if not done.blocked then filterRecruits(done) end
         return done.items,done.total,done.blocked,done.hidden
     end
@@ -586,6 +618,7 @@ local function shortActivities(names)
     local order,parts={},{}
     for _,name in ipairs(names or {}) do
         local base,wing=name:match("^(.-)%s+%-%s+(.+)$")
+        if not base then base,wing=name:match("^(.-)%s+%((.+)%)$") end
         base=base or name
         if not parts[base] then parts[base]={}; order[#order+1]=base end
         if wing then table.insert(parts[base],wing) end
@@ -607,6 +640,58 @@ local function listingPreview(item)
     end
     if activity=="" and item.members>1 then return item.members.." players" end
     return activity
+end
+-- Everything under the name, in one text: what the group needs, where the
+-- leader is, whether you met, and what it is listed for.
+local function detailText(item)
+    local words={}
+    if item.faded then words[1]="|cffd8d8d8"..item.faded.."|r"
+    elseif item.members>1 then
+        words[1]="|cfff5cf80"..item.availability..(item.filterNote and ("  |  "..item.filterNote) or "").."|r"
+    end
+    if item.there~=nil then words[#words+1]=item.faded and item.location or near.paint(item,item.location) end
+    if item.diary then words[#words+1]=item.faded and "Crossed paths" or "|cffffd47aCrossed paths|r" end
+    if item.preview and item.preview~="" then words[#words+1]=item.preview end
+    return (table.concat(words,"  ·  "):gsub("  ·  "," · "))
+end
+-- Rows that left the list stay for a moment in grey, with the reason.
+local function fadeOut(items)
+    local now=GetTime()
+    local here={}
+    for _,item in ipairs(items) do here[item.id]=true; life.gone[item.id]=nil end
+    if not life.fresh then
+        for id,item in pairs(listed) do
+            if not here[id] and not life.gone[id] and not item.own then
+                local saved=cache[id]
+                local why
+                if not saved or not saved.item then
+                    local full=saved and saved.size and item.members>1 and item.maxPlayers and saved.size>=item.maxPlayers
+                    why=full and "Group is full" or "No longer listed"
+                elseif life.touched[id] then
+                    local reason=life.why[id]
+                    why=reason=="full" and "Group is full" or reason=="role" and (item.members>1 and "Your spot is taken" or "Changed role")
+                        or (reason=="level" or reason=="class") and "Outside your filters" or nil
+                end
+                if why then
+                    local copy={}
+                    for k,v in pairs(item) do copy[k]=v end
+                    copy.faded,copy.till,copy.line=why,now+life.stay,nil
+                    life.gone[id]=copy
+                end
+            end
+        end
+    end
+    life.fresh=nil; life.touched={}; life.fadeAt=nil
+    local output={}
+    for _,item in ipairs(items) do output[#output+1]=item end
+    for id,item in pairs(life.gone) do
+        if now>=item.till then life.gone[id]=nil
+        else
+            output[#output+1]=item
+            life.fadeAt=math.min(life.fadeAt or item.till,item.till)
+        end
+    end
+    return output
 end
 local function showRoster(owner,item)
     if not rosterTooltip then
@@ -712,7 +797,8 @@ local function canInvite(item)
 end
 local function currentItem(id,expectedName)
     if not id or not listed[id] then return end
-    local item=result(id)
+    local item,restricted=result(id)
+    if restricted==true then item=life.known[id] end
     -- Revalidate after a menu opens: pooled rows and listing IDs may change.
     if item and item.name==expectedName then return item end
 end
@@ -767,17 +853,17 @@ function ns.updateWhisperLabel()
 end
 local function buildWhisperBar(parent)
     whisperLabel=parent:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    whisperLabel:SetPoint("BOTTOMLEFT",12,45)
+    whisperLabel:SetPoint("BOTTOMLEFT",12,39)
     whisperLabel:SetFontObject("ForeverQOLUIFontSmall"); whisperLabel:SetTextColor(.72,.81,.92)
     ns.updateWhisperLabel()
     local saveButton=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
     ForeverQOLStyleSettingsButton(saveButton)
-    saveButton:SetSize(60,24)
-    saveButton:SetPoint("BOTTOMRIGHT",-8,38)
+    saveButton:SetSize(60,22)
+    saveButton:SetPoint("BOTTOMRIGHT",-8,33)
     saveButton:SetText("Save")
     local box=CreateFrame("EditBox",nil,parent,"InputBoxTemplate")
     box:SetHeight(22)
-    box:SetPoint("LEFT",parent,"BOTTOMLEFT",128,50)
+    box:SetPoint("LEFT",parent,"BOTTOMLEFT",128,44)
     box:SetPoint("RIGHT",saveButton,"LEFT",-12,0)
     local save=ns.bindQuickWhisper(box,function(note)
         if note then DEFAULT_CHAT_FRAME:AddMessage("FQOL: "..note) end
@@ -810,12 +896,13 @@ local function whisperState(name,now)
 end
 local function paintWhisper(row,now)
     local item=row.item
-    local group=item and item.members>1 and not item.own
+    local group=item and item.members>1 and not item.own and not item.faded
     local state=group and whisperState(item.lister,now)
     row.whisper:SetShown(not not state)
     if state then row.whisper:SetText(state) end
     if group then
-        row.composition:SetPoint("BOTTOMRIGHT",state and -131 or -8,8)
+        row.title:SetPoint("TOPRIGHT",-row.edge-(state and 96 or 0),-4)
+        if state then row.whisper:ClearAllPoints(); row.whisper:SetPoint("TOPRIGHT",-row.edge,-5) end
     end
 end
 local function updateWhispers(now)
@@ -994,7 +1081,7 @@ local function sectionRows(items)
     end
     for _,list in ipairs({groups,other,players}) do
         for i,item in ipairs(list) do
-            item.arrival=i
+            item.arrival=item.order or i
             item.placeRank=near.rank(item)
             item.scarce=list~=players and 0 or item.roles.tank and 1 or item.roles.healer and 2 or 3
         end
@@ -1004,7 +1091,9 @@ local function sectionRows(items)
     for _,section in ipairs({{own,"Your listing"},{groups,"Groups"},{other,"Other UBRS groups - outside filters"},{players,"Players"}}) do
         if #section[1]>0 then
             local toggle=section[1]==groups and "groupsCollapsed" or section[1]==other and "upperOtherCollapsed" or section[1]==players and "playersCollapsed" or nil
-            output[#output+1]={header=section[2].." ("..#section[1]..")",toggle=toggle}
+            local live=0
+            for _,item in ipairs(section[1]) do if not item.faded then live=live+1 end end
+            output[#output+1]={header=section[2].." ("..live..")",toggle=toggle}
             if not toggle or not db[toggle] then
                 for _,item in ipairs(section[1]) do output[#output+1]=item end
             end
@@ -1035,7 +1124,7 @@ local function raidRoleSummary(item)
     local r=item.roleCounts
     local unknown=item.unknownRoles or 0
     if unknown==item.members then return "Roles unavailable" end
-    return ("%d |A:%s:22:22|a  %d |A:%s:22:22|a  %d |A:%s:22:22|a"):format(
+    return ("%d |A:%s:16:16|a  %d |A:%s:16:16|a  %d |A:%s:16:16|a"):format(
         r.TANK,roleAtlases.TANK,r.HEALER,roleAtlases.HEALER,r.DAMAGER,roleAtlases.DAMAGER)
         ..(unknown>0 and ("  "..unknown.."?") or "")
 end
@@ -1055,12 +1144,12 @@ local function showGroupIcons(row,item)
         if index<=slots then
             local role=roleOrder[index]
             icon:ClearAllPoints()
-            icon:SetPoint("RIGHT",row,"TOPRIGHT",-6-(slots-index)*19,-13)
-            icon:SetAlpha(index>item.members and .40 or 1)
-            icon:SetDesaturated(index>item.members)
+            icon:SetPoint("RIGHT",row,"TOPRIGHT",-6-(slots-index)*18,-11)
+            icon:SetAlpha(item.faded and .3 or index>item.members and .40 or 1)
+            icon:SetDesaturated(item.faded~=nil or index>item.members)
             if role=="UNKNOWN" then
-                icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark"); icon:SetSize(18,18)
-            elseif role then icon:SetAtlas(roleAtlases[role]); icon:SetSize(18,18)
+                icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark"); icon:SetSize(16,16)
+            elseif role then icon:SetAtlas(roleAtlases[role]); icon:SetSize(16,16)
             else icon:SetAtlas("groupfinder-icon-emptyslot"); icon:SetSize(10,10) end
             icon:Show()
         else icon:Hide() end
@@ -1070,7 +1159,7 @@ local function newRow(index)
     local row=CreateFrame("Button",nil,body)
     row.crown=row:CreateTexture(nil,"ARTWORK")
     row.crown:SetAtlas("groupfinder-icon-leader"); row.crown:SetSize(14,14)
-    row.crown:SetPoint("TOPLEFT",8,-8); row.crown:Hide()
+    row.crown:SetPoint("TOPLEFT",8,-4); row.crown:Hide()
     row.toggleIcon=row:CreateTexture(nil,"OVERLAY")
     row.toggleIcon:SetSize(16,16); row.toggleIcon:SetPoint("RIGHT",-5,0)
     row.border=row:CreateTexture(nil,"OVERLAY")
@@ -1083,21 +1172,17 @@ local function newRow(index)
     end
     row.bg=row:CreateTexture(nil,"BACKGROUND"); row.bg:SetAllPoints(); row.bg:SetColorTexture(.078,.112,.16,1)
     row.title=row:CreateFontString(nil,"OVERLAY","ForeverQOLUIFontSmall")
-    row.title:SetPoint("TOPLEFT",8,-5); row.title:SetPoint("TOPRIGHT",-98,-5); row.title:SetJustifyH("LEFT")
+    row.title:SetPoint("TOPLEFT",8,-4); row.title:SetPoint("TOPRIGHT",-98,-4); row.title:SetJustifyH("LEFT")
     row.detail=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-    row.detail:SetPoint("BOTTOMLEFT",8,5); row.detail:SetPoint("BOTTOMRIGHT",-8,5); row.detail:SetJustifyH("LEFT")
+    row.detail:SetJustifyH("LEFT"); row.detail:SetJustifyV("TOP")
     row.detail:SetTextColor(.91,.84,.72)
     row.roles=row:CreateFontString(nil,"OVERLAY","ForeverQOLUIFontSmall")
     row.roles:SetPoint("TOPRIGHT",-8,-5)
     row.roles:SetWidth(104); row.roles:SetJustifyH("RIGHT")
     row.whisper=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-    row.whisper:SetPoint("BOTTOMRIGHT",-8,8)
     row.whisper:SetTextColor(.45,1,.62)
     row.whisper:Hide()
-    row.composition=row:CreateFontString(nil,"OVERLAY","ForeverQOLUIFontSmall")
-    row.composition:SetPoint("BOTTOMLEFT",8,5); row.composition:SetPoint("BOTTOMRIGHT",-8,5)
-    row.composition:SetJustifyH("LEFT")
-    for _,font in ipairs({row.title,row.detail,row.roles,row.composition}) do
+    for _,font in ipairs({row.title,row.detail,row.roles}) do
         font:SetWordWrap(false); font:SetMaxLines(1)
     end
     row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
@@ -1162,16 +1247,15 @@ local function drawRows()
             row:SetHeight(item.rowHeight)
         row.whisper:Hide()
         row.toggle=item.toggle
-        row:SetEnabled(not item.header or item.toggle~=nil)
+        row:SetEnabled(not item.faded and (not item.header or item.toggle~=nil))
         row.toggleIcon:Hide()
         row.crown:Hide(); row.border:Hide(); row.place:Hide()
         for _,icon in ipairs(row.memberIcons) do icon:Hide() end
         row.title:SetFontObject(item.header and GameFontNormalSmall or GameFontHighlight)
-        row.composition:SetTextColor(1,1,1)
         row.title:ClearAllPoints(); row.detail:ClearAllPoints()
-        row.title:SetPoint("TOPLEFT",8,-5)
+        row.title:SetPoint("TOPLEFT",8,-4)
         if item.header then
-            row.title:SetPoint("TOPRIGHT",-24,-5); row.title:SetText(item.header)
+            row.title:SetPoint("TOPRIGHT",-24,-4); row.title:SetText(item.header)
             row.border:Show()
             if item.toggle then
                 row.toggleIcon:SetTexture(db[item.toggle] and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
@@ -1179,48 +1263,42 @@ local function drawRows()
             end
             row.title:SetTextColor(1,.82,0)
             row.bg:SetColorTexture(.055,.085,.13,1)
-            row.detail:Hide(); row.roles:Hide(); row.composition:Hide()
+            row.detail:Hide(); row.roles:Hide()
         else
             local group=item.members>1
             local summary=group and raidRoleSummary(item)
             row.roles:ClearAllPoints()
-            row.roles:SetPoint("TOPRIGHT",-8,summary and -4 or -5)
-            local roleWidth=summary and ((item.unknownRoles or 0)>0 and 198 or 162) or 104
+            row.roles:SetPoint("TOPRIGHT",-8,-4)
+            local roleWidth=summary and ((item.unknownRoles or 0)>0 and 160 or 130) or 60
             row.roles:SetFontObject(summary and GameFontHighlight or "ForeverQOLUIFontSmall")
-            row.roles:SetWidth(roleWidth)
-            local multiple=item.tall
-            row.detail:SetMaxLines(multiple and 2 or 1); row.detail:SetWordWrap(multiple)
-            row.detail:SetHeight(multiple and 28 or 14)
-            if group then
-                row.title:ClearAllPoints(); row.title:SetPoint("TOPLEFT",25,-8)
-                row.crown:Show()
-                if summary then row.roles:SetText(summary) else showGroupIcons(row,item) end
-            end
-            row.title:SetPoint("TOPRIGHT",group and (summary and -roleWidth-16 or -106) or -105,group and -8 or -5)
+            row.roles:SetWidth(roleWidth); row.roles:SetAlpha(item.faded and .35 or 1)
+            row.edge=group and not summary and 102 or roleWidth+14
+            row.detail:SetMaxLines(item.tall and 2 or 1); row.detail:SetWordWrap(item.tall)
+            row.detail:SetHeight(item.tall and 26 or 13)
+            local left=group and 25 or 8
+            row.title:ClearAllPoints(); row.title:SetPoint("TOPLEFT",left,-4); row.title:SetPoint("TOPRIGHT",-row.edge,-4)
             row.title:SetText((group and "" or playerBadge(item))..item.name..(item.level and ("  Lvl "..item.level) or ""))
-            local colour=colours[item.class] or {1,.82,0}; row.title:SetTextColor(colour[1],colour[2],colour[3])
-            if not item.preview then item.preview=listingPreview(item) end
+            local colour=item.faded and {.5,.52,.56} or colours[item.class] or {1,.82,0}
+            row.title:SetTextColor(colour[1],colour[2],colour[3])
+            row.detail:SetPoint("TOPLEFT",left,-19); row.detail:SetPoint("TOPRIGHT",-8,-19)
+            if item.faded then row.detail:SetTextColor(.5,.52,.56) else row.detail:SetTextColor(.91,.84,.72) end
+            row.detail:SetText(item.line); row.detail:Show()
             if group then
-                row.detail:SetPoint("TOPLEFT",25,-29); row.detail:SetPoint("TOPRIGHT",-8,-29)
-                row.composition:ClearAllPoints()
-                row.composition:SetPoint("BOTTOMLEFT",25,8); row.composition:SetPoint("BOTTOMRIGHT",-8,8)
-                row.composition:SetText(item.availability..(item.filterNote and ("  |  "..item.filterNote) or ""))
-                row.composition:SetTextColor(.96,.81,.50)
-                row.composition:Show(); row.roles:SetShown(summary~=nil)
+                row.crown:Show(); row.crown:SetAlpha(item.faded and .3 or 1)
+                if summary then row.roles:SetText(summary) else showGroupIcons(row,item) end
+                row.roles:SetShown(summary~=nil)
                 paintWhisper(row,GetTime())
             else
-                row.detail:SetPoint("BOTTOMLEFT",8,5); row.detail:SetPoint("BOTTOMRIGHT",-8,5)
                 local roles={}
                 for _,def in ipairs(roleDefs) do
-                    if item.roles[def.key] then roles[#roles+1]=("|A:%s:18:18|a"):format(roleAtlases[def.role]) end
+                    if item.roles[def.key] then roles[#roles+1]=("|A:%s:16:16|a"):format(roleAtlases[def.role]) end
                 end
-                row.roles:SetText(table.concat(roles," ")); row.roles:Show(); row.composition:Hide()
+                row.roles:SetText(table.concat(roles," ")); row.roles:Show()
             end
-            local mark=item.there~=nil and near.colours[item.there]
+            local mark=not item.faded and item.there~=nil and near.colours[item.there]
             if mark then row.place:SetColorTexture(mark[1],mark[2],mark[3],1); row.place:Show() end
-            row.detail:SetText((mark and (near.paint(item,item.location).."  ·  ") or "")
-                ..(item.diary and "|cffffd47aCrossed paths|r  " or "")..item.preview); row.detail:Show()
-            if item.id==selectedID then row.bg:SetColorTexture(.10,.25,.39,1) else row.bg:SetColorTexture(.078,.112,.16,1) end
+            if item.faded then row.bg:SetColorTexture(.065,.08,.105,1)
+            elseif item.id==selectedID then row.bg:SetColorTexture(.10,.25,.39,1) else row.bg:SetColorTexture(.078,.112,.16,1) end
         end
         row:Show()
         end
@@ -1229,8 +1307,8 @@ local function drawRows()
     drawing=false
 end
 local reasons={{"level","outside your level range"},{"class","class filter"},{"role","no room for your role"},
-    {"room","no room in your group"},{"full","group is full"},{"spam","spam"},{"mine","hidden by you"},{"dungeon","other dungeons"}}
-local short={level="level",class="class",role="role",room="no room",full="full",spam="spam",mine="hidden by you",dungeon="other dungeon"}
+    {"room","no room in your group"},{"full","group is full"},{"spam","spam"},{"mine","hidden by you"},{"dungeon","other dungeons"},{"unread","cannot be read right now"},{"gone","left since your search"}}
+local short={level="level",class="class",role="role",room="no room",full="full",spam="spam",mine="hidden by you",dungeon="other dungeon",unread="unreadable",gone="gone"}
 local hiddenNow,hiddenTotal={},0
 local function showCount(shown,total,hidden)
     hiddenNow,hiddenTotal=hidden or {},math.max(0,total-shown)
@@ -1250,6 +1328,7 @@ local function explainCount(owner)
         local n=hiddenNow[reason[1]]
         if n then known=known+n; GameTooltip:AddDoubleLine(reason[2],tostring(n),.8,.85,.95,1,1,1) end
     end
+    if hiddenNow.gone then GameTooltip:AddLine("New listings only appear after a search. Press the refresh button.",.6,.85,1,true) end
     if hiddenTotal>known then GameTooltip:AddDoubleLine("no longer listed",tostring(hiddenTotal-known),.8,.85,.95,1,1,1) end
     GameTooltip:Show()
 end
@@ -1264,6 +1343,7 @@ refresh=function()
     if needsCategory or searchInFlight then
         hideRoster()
         displayRows,listed,selectedID,contentHeight={},{},nil,1
+        life.gone,life.fadeAt={},nil
         drawRows()
         updateActions()
         if needsCategory then
@@ -1285,7 +1365,7 @@ refresh=function()
     else
         items,total,blocked,hidden=collect()
         if not items then
-            status:SetText("Updating results...")
+            if #displayRows==0 then status:SetText("Updating results...") end
             return
         end
     end
@@ -1299,21 +1379,36 @@ refresh=function()
         return
     end
     showCount(#items,total,hidden)
-    listed={}
     local picked=LFGBrowseFrame.ActivityDropdown.selectedValues
     for _,item in ipairs(items) do item.there=near.judge(item,picked) end
-    displayRows=sectionRows(items)
+    displayRows=sectionRows(fadeOut(items))
+    listed={}
     local offset=0
     local diary=ns.CompactDiaryIndex()
-    for _,item in ipairs(displayRows) do
-        item.diary=ns.CompactDiaryDetails(diary,item)
-        if not item.header and not item.preview then item.preview=listingPreview(item) end
-        local length=item.preview and #item.preview+(item.there~=nil and #item.location+5 or 0) or 0
-        local multiple=item.activities and #item.activities>1 and length>56
-        item.tall=multiple
-        item.rowHeight=item.header and 22 or item.members>1 and (multiple and 84 or 68) or (multiple and 56 or 42)
-        item.rowOffset=offset; offset=offset+item.rowHeight+3
+    local wide=read(scroll.GetWidth,scroll)
+    if not kind(wide,"number") or wide<200 then wide=360 end
+    if not life.ruler then
+        life.ruler=body:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+        life.ruler:SetPoint("TOPLEFT"); life.ruler:SetAlpha(0); life.ruler:SetWordWrap(false)
     end
+    for _,item in ipairs(displayRows) do
+        if not item.header then
+            item.diary=ns.CompactDiaryDetails(diary,item)
+            if not item.preview then item.preview=listingPreview(item) end
+            local line=detailText(item)
+            if item.line~=line or item.lineRoom~=wide then
+                life.ruler:SetText(line)
+                local length=read(life.ruler.GetStringWidth,life.ruler)
+                if not kind(length,"number") then length=#line*5.3 end
+                -- A row that turns grey keeps its height, so nothing jumps twice.
+                if not item.faded then item.tall=length>wide-(item.members>1 and 33 or 16) end
+                item.line,item.lineRoom=line,wide
+            end
+        end
+        item.rowHeight=item.header and 20 or item.tall and 48 or 36
+        item.rowOffset=offset; offset=offset+item.rowHeight+2
+    end
+    life.ruler:SetText("")
     contentHeight=math.max(1,offset)
     for _,item in ipairs(items) do listed[item.id]=item end
     if not listed[selectedID] then selectedID=nil end
@@ -1360,12 +1455,12 @@ local function observeSearch(frame)
         searchTimedOut=false
         deadline=searching and GetTime()+12 or nil
         if searching then rememberSelection(frame) end
-        invalidate(true)
+        startOver()
     elseif deadline and GetTime()>=deadline then
         deadline=nil
         searchInFlight=false
         searchTimedOut=true
-        invalidate(true)
+        startOver()
     end
 end
 
@@ -1435,7 +1530,7 @@ local function attach()
     modeButton=CreateFrame("Button",nil,controls,"UIPanelButtonTemplate")
     ForeverQOLStyleSettingsButton(modeButton)
     modeButton:SetSize(104,24); modeButton:SetPoint("RIGHT",0,0)
-    modeButton:SetScript("OnClick",function() db.enabled=not db.enabled; invalidate(true); refresh() end)
+    modeButton:SetScript("OnClick",function() db.enabled=not db.enabled; startOver(); refresh() end)
     view=CreateFrame("Frame",nil,LFGBrowseFrame,"BackdropTemplate")
     ForeverQOLStyleSettingsPanel(view)
     view:SetPoint("TOPLEFT",LFGBrowseFrame,"TOPLEFT",7,-74)
@@ -1445,7 +1540,7 @@ local function attach()
     local bg=view:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(.052,.077,.112,1)
     local classButton=CreateFrame("Button",nil,view,"UIPanelButtonTemplate")
     ForeverQOLStyleSettingsButton(classButton)
-    classButton:SetSize(146,24); classButton:SetPoint("TOPLEFT",12,-38)
+    classButton:SetSize(146,22); classButton:SetPoint("TOPLEFT",12,-36)
     local classNames=LOCALIZED_CLASS_NAMES_MALE or {}
     local function classCaption()
         if not db.playerClasses then return "Players: All classes" end
@@ -1487,7 +1582,7 @@ local function attach()
         end)
     end)
     spamBox=CreateFrame("CheckButton",nil,view,"UICheckButtonTemplate")
-    spamBox:SetSize(24,24); spamBox:SetPoint("TOPRIGHT",-84,-38); spamBox:SetChecked(db.hideSummons)
+    spamBox:SetSize(24,24); spamBox:SetPoint("TOPRIGHT",-84,-35); spamBox:SetChecked(db.hideSummons)
     spamBox:SetHitRectInsets(0,-70,0,0)
     local spamLabel=spamBox:CreateFontString(nil,"OVERLAY","ForeverQOLUIFontSmall")
     spamLabel:SetPoint("LEFT",spamBox,"RIGHT",1,0); spamLabel:SetText("Hide spam")
@@ -1506,7 +1601,7 @@ local function attach()
         invalidate(false); refresh()
     end)
     local counter=CreateFrame("Frame",nil,view)
-    counter:SetPoint("TOPLEFT",12,-67); counter:SetPoint("TOPRIGHT",-12,-67); counter:SetHeight(16)
+    counter:SetPoint("TOPLEFT",12,-60); counter:SetPoint("TOPRIGHT",-12,-60); counter:SetHeight(15)
     counter:EnableMouse(true)
     status=counter:CreateFontString(nil,"OVERLAY","ForeverQOLUIFontSmall")
     status:SetAllPoints(); status:SetJustifyH("LEFT"); status:SetWordWrap(false); status:SetMaxLines(1)
@@ -1514,7 +1609,7 @@ local function attach()
     counter:SetScript("OnEnter",explainCount)
     counter:SetScript("OnLeave",function() GameTooltip:Hide() end)
     scroll=CreateFrame("ScrollFrame",nil,view,"UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT",8,-87); scroll:SetPoint("BOTTOMRIGHT",-28,68)
+    scroll:SetPoint("TOPLEFT",8,-77); scroll:SetPoint("BOTTOMRIGHT",-28,59)
     buildWhisperBar(view)
     scroll:HookScript("OnVerticalScroll",function() drawRows() end)
     scroll:HookScript("OnSizeChanged",function() drawRows() end)
@@ -1529,9 +1624,9 @@ local function attach()
     local function action(label,left,callback)
         local button=CreateFrame("Button",nil,view,"UIPanelButtonTemplate")
         ForeverQOLStyleSettingsButton(button)
-        button:SetHeight(26); button:SetText(label)
-        button:SetPoint(left and "BOTTOMLEFT" or "BOTTOMRIGHT",left and 8 or -8,7)
-        button:SetPoint(left and "BOTTOMRIGHT" or "BOTTOMLEFT",view,"BOTTOM",left and -4 or 4,7)
+        button:SetHeight(24); button:SetText(label)
+        button:SetPoint(left and "BOTTOMLEFT" or "BOTTOMRIGHT",left and 8 or -8,6)
+        button:SetPoint(left and "BOTTOMRIGHT" or "BOTTOMLEFT",view,"BOTTOM",left and -4 or 4,6)
         button:SetScript("OnClick",callback); return button
     end
     message=action("Whisper",true,function()
@@ -1611,7 +1706,10 @@ watcher:SetScript("OnEvent",function(_,event,arg)
     elseif event=="GROUP_ROSTER_UPDATE" or event=="PLAYER_ROLES_ASSIGNED" then
         for id,saved in pairs(cache) do if saved.item and saved.item.own then cache[id]=nil end end
         invalidate(false)
-    else invalidate(true) end
+    elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" then
+        -- A fight changes nothing about the listings. Only try the unread ones again.
+        if next(life.unread) then life.retryAt=GetTime() end
+    else startOver() end
     attach()
     -- Coalesce bursts of listing/member events into the next bounded update.
 end)
@@ -1623,6 +1721,13 @@ watcher:SetScript("OnUpdate",function(_,delta)
     elapsed=elapsed+delta; if elapsed<.02 then return end; elapsed=0
     if not controls then return end
     if controls:IsVisible() then observeSearch(LFGBrowseFrame) end
+    local now=GetTime()
+    if life.fadeAt and now>=life.fadeAt then life.fadeAt=nil; needsRefresh=true end
+    if life.retryAt and now>=life.retryAt then
+        life.retryAt=nil
+        for id in pairs(life.unread) do cache[id]=nil end
+        life.unread={}; job=nil; needsRefresh=true
+    end
     if needsRefresh then refresh() end
 end)
 ForeverQOLLFGPerformance=function()
