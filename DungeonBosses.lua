@@ -21,7 +21,8 @@ local bosses={
     [329]={{"The Unforgiven",10516},{"Timmy the Cruel",10808},{"Malor the Zealous",11032},{"Cannon Master Willey",10997},
         {"Archivist Galford",10811},{"Balnazzar",10813},{"Nerub'enkan",10437},{"Baroness Anastari",10436},
         {"Maleki the Pallid",10438},{"Magistrate Barthilas",10435},{"Ramstein the Gorger",10439},{"Baron Rivendare",10440},
-        {"Hearthsinger Forresten",10558,O},{"Skul",10393,O},{"Stonespine",10809,O},{"Postmaster Malown",11143,O}},
+        {"Hearthsinger Forresten",10558,O},{"Skul",10393,O},{"Stonespine",10809,O},{"Postmaster Malown",11143,O},
+        {"Ezra Grimm",11058,O},{"Crimson Hammersmith",11120,O},{"Black Guard Swordsmith",11121,O}},
     [429]={{"Zevrim Thornhoof",11490},{"Hydrospawn",13280},{"Lethtendris",14327},{"Alzzin the Wildshaper",11492},{"Pusillin",14354,O},
         {"Tendris Warpwood",11489},{"Illyanna Ravenoak",11488},{"Magister Kalendris",11487},{"Immol'thar",11496},{"Prince Tortheldrin",11486},{"Tsu'zee",11467,O},{"Lord Hel'nurath",14506,O},
         {"Guard Mol'dar",14326},{"Stomper Kreeg",14322},{"Guard Fengus",14321},{"Guard Slip'kik",14323},{"Captain Kromcrush",14325},{"King Gordok",11501},{"Cho'Rush the Observer",14324,O}},
@@ -42,6 +43,9 @@ local bosses={
     [3001]={},
 }
 -- Dungeons with several wings: how many bosses in the lists above belong to each.
+-- Rare and summoned bosses only show on the side they belong to.
+local rareSide={["hearthsinger forresten"]="living",skul="living",["postmaster malown"]="living",["ezra grimm"]="living",
+    ["crimson hammersmith"]="living",stonespine="undead",["black guard swordsmith"]="undead"}
 local wings={[229]={{"lbrs",9},{"ubrs",8}},[329]={{"living",6},{"undead",6}},[429]={{"dme",5},{"dmw",7},{"dmn",7}}}
 local function norm(s) return (s:lower():gsub("[^%w%s]",""):gsub("%s+"," ")) end
 -- Encounters can use a shorter name, such as Kirtonos, and stored route labels
@@ -129,6 +133,7 @@ function T.list(id)
     if not lists[id] then
         local out={}
         for _,b in ipairs(bosses[id]) do out[#out+1]={name=b[1],npc=b[2],optional=b[3],key=norm(b[1])} end
+        if id==329 then for _,b in ipairs(out) do b.wing=rareSide[b.key] end end
         local at=0
         for _,w in ipairs(wings[id] or {}) do
             for i=at+1,at+w[2] do if out[i] then out[i].wing=w[1] end end
@@ -1626,7 +1631,7 @@ function P.refresh()
     if not sample then T.located(id,{key=""});bodies(id) end
     T.dirty,P.stale=nil,nil
     local chosen=not sample and T.choice(id)
-    titleText:SetText(chosen and chosen.short or ns.RouteBook.name(id))
+    titleText:SetText(chosen and chosen.short or not sample and ns.RouteBook.side(id) or ns.RouteBook.name(id))
     -- Red while it waits for the second click.
     if P.sure and GetTime()<P.sure then again.icon:SetVertexColor(1,.35,.25)
     elseif again.over then again.icon:SetVertexColor(1,1,1)

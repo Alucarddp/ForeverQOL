@@ -1,3 +1,8 @@
+# 0.1.446 - Faces for the rare bosses of Stratholme
+
+- Ezra Grimm, Crimson Hammersmith and Black Guard Swordsmith have a portrait and can be targeted like the others. Rare and optional bosses only show on the side they belong to.
+- The boss screen names the side of Stratholme or the wing of Dire Maul you are in.
+
 # 0.1.445 - The right bosses from the start
 
 - Stratholme: the boss screen shows only the bosses of your side from the moment you walk in, and after a /reload, instead of all twelve.

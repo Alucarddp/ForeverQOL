@@ -1234,6 +1234,11 @@ ns.RouteBook={
         elseif e.reason=="Waypoint placed" then return "A waypoint is set" end
     end,
     name=function(id) return books[defaultKey[id]][2] end,
+    -- The name with the side or wing, where the dungeon has those.
+    side=function(id)
+        local w=(id==329 or id==429) and ns.RouteBook.wing()
+        return w and (books[w][2]:gsub("^Stratholme","Strat")) or nil
+    end,
     recordings=function(id)
         local out,keys,current={},{},nil
         for key,entry in pairs(books) do if entry[1]==id then keys[#keys+1]=key end end
