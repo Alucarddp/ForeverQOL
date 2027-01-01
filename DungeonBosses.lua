@@ -39,7 +39,9 @@ local bosses={
     [109]={{"Atal'alarion",8580},{"Jammal'an the Prophet",5710},{"Dreamscythe",5721},{"Weaver",5720},{"Morphaz",5719},{"Hazzas",5722},
         {"Shade of Eranikus",5709},{"Avatar of Hakkar",8443,O}},
     [34]={{"Targorr the Dread",1696},{"Kam Deepfury",1666},{"Hamhock",1717},{"Dextren Ward",1663},{"Bazil Thredd",1716},{"Bruegal Ironknuckle",1720,O}},
-    [2974]={},
+    -- "aside": a full boss, but off the way to the last one.
+    [2974]={{"Impaan the Imprisoner",nil,"aside"},{"Withermaw",nil,"aside"},{"Bonesnout the Unbroken",nil,"aside"},{"Unbound Spirit",nil,"aside"},{"Elder Shaman Bloodmane",nil,"aside"},
+        {"Blackmaw Behemoth",247996},{"Varrox Bleakhoof",247234}},
     [3001]={},
 }
 -- Dungeons with several wings: how many bosses in the lists above belong to each.
@@ -107,6 +109,9 @@ local crystals={[429]={
     {key="tower maleki",name="Maleki's ziggurat",stop=true,after="maleki the pallid",gate="ramstein the gorger",here="Kill the 5 acolytes inside",spot={x=4063.5,y=-3673.5,z=130}}}}
 -- Where running out is the slow way: leaving the party puts you outside after a minute.
 local quicker={[109]={way="Quicker: leave the party or hearthstone",done="Done: leave the party or hearth"}}
+quicker[2974]={way=quicker[109].way,done=quicker[109].done,none="No way up known: leave the party or hearth"}
+-- Drops that end in water, by the edge to jump from.
+local lakes={[2974]={{x=3469.6,y=3192.5},{x=3416,y=2934.5}}}
 function T.stops(id)
     wayOut.needs=quicker[id] and quicker[id].way or nil
     if id==229 and seal()~="done" then return {vaelan,wayOut} end
@@ -153,7 +158,7 @@ function T.list(id)
         local extra=#out>0 or nil
         for _,b in ipairs(info()[id] or {}) do
             local have
-            for _,o in ipairs(out) do if same(o.name,b.name) then have=true;break end end
+            for _,o in ipairs(out) do if same(o.name,b.name) then have=true;o.npc=o.npc or b.npc;break end end
             if not have then out[#out+1]={name=b.name,npc=b.npc,optional=extra,key=norm(b.name),learned=b} end
         end
         for _,b in ipairs(out) do b.spot=spots[id] and spots[id][b.key];b.roam=roams[id] and roams[id][b.key];b.needs=needs[id] and needs[id][b.key];b.here=onArrival[id] and onArrival[id][b.key]
@@ -177,6 +182,18 @@ local function find(id,name)
     for _,b in ipairs(T.list(id) or {}) do if same(b.name,name) then return b end end
 end
 -- New dungeons fill their list from the encounters themselves.
+-- The creature behind a boss that is listed without one, for his portrait.
+local function face(id,b,npc)
+    b.npc=npc;T.dirty=true
+    local all,entry=info(),b.learned
+    all[id]=all[id] or {}
+    for _,v in ipairs(all[id]) do if same(v.name,b.name) then entry=v end end
+    if not entry then
+        if #all[id]>=24 then return end
+        entry={name=b.name};table.insert(all[id],entry)
+    end
+    entry.npc=npc
+end
 local function learn(id,name)
     if not T.list(id) then return end
     local b=find(id,name)
@@ -190,11 +207,11 @@ local function learn(id,name)
         table.insert(T.list(id),b)
         T.dirty=true
     end
-    if b.learned and not b.npc then
+    if not b.npc then
         for _,unit in ipairs({"boss1","target"}) do
             local who,guid=text(read(UnitName,unit)),text(read(UnitGUID,unit))
             local npc=guid and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "")
-            if npc and who and (same(who,name) or unit=="boss1") then b.npc,b.learned.npc=npc,npc;T.dirty=true;break end
+            if npc and who and (same(who,name) or unit=="boss1") then face(id,b,npc);break end
         end
     end
     return b
@@ -929,7 +946,7 @@ function T.tick(f,why,now,face)
     if not guide or not target then
         A.clear()
         if T.replan or not target then A.say(target and target.name or "Next boss","","Working out the route")
-        else A.say(target.name,"","Walk back to a recorded part of the dungeon") end
+        else A.say(target.name,"",target==wayOut and quicker[id] and quicker[id].none or "Walk back to a recorded part of the dungeon") end
         return
     end
     local g=ns.RouteFollow.update(guide,f,now)
@@ -951,8 +968,12 @@ function T.tick(f,why,now,face)
     if face and x*x+y*y>=1 then A.aim(math.atan2(y,x)-face,how)
     elseif angle then A.aim(angle,how,true)
     else A.lose() end
-    local s=guide.hold and not g.lost and T.shortcut(id)
-    A.say(target.name,("%.0f yd"):format(max(far,g.left)),g.lost and "Back to the route" or s and s.text and jump(id) or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and up<-.5 and "Drop ahead" or g.gap and "Unrecorded stretch, check the map"
+    local s,lake=guide.hold and not g.lost and T.shortcut(id),nil
+    for _,l in ipairs(g.gap and not g.lost and up<-.5 and lakes[id] or {}) do
+        local d=(l.x-f.x)^2+(l.y-f.y)^2
+        if d<900 then lake=d<36 and "Jump off here, into the water" or "Jump ahead, into the water" end
+    end
+    A.say(target.name,("%.0f yd"):format(max(far,g.left)),g.lost and "Back to the route" or s and s.text and jump(id) or lake or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and up<-.5 and "Drop ahead" or g.gap and "Unrecorded stretch, check the map"
         or not face and not angle and "Walk forward" or jump(id) or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or target.needs or "")
 end
 
@@ -1961,7 +1982,8 @@ local function spot(unit)
     local npc=guid and tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "")
     if not who and not npc then return end
     for _,b in ipairs(T.list(id) or {}) do
-        if b.optional and not seen[b.key] and (npc and npc==b.npc or who and norm(who)==norm(b.name)) then
+        if npc and who and not b.npc and norm(who)==norm(b.name) then face(id,b,npc) end
+        if b.optional and b.optional~="aside" and not seen[b.key] and (npc and npc==b.npc or who and norm(who)==norm(b.name)) then
             if read(UnitIsDead,unit)~=false or T.dead(id,b) then return end
             seen[b.key]=true
             P.say(b.name.." is up!",.4,1,.5)

@@ -1,3 +1,10 @@
+# 0.1.456 - Blackmaw Hold
+
+- The arrow knows Blackmaw Hold: from the entrance to the Blackmaw Behemoth and Varrox Bleakhoof, for the Mark of Xavius from In Demand - Titan Relics. It jumps off the walkway into the lake, and through the hole behind the Behemoth into the pool.
+- At both edges it tells you that there is water below.
+- All seven bosses are on the boss screen. The five off this way are optional until there is a route to them.
+- Find exit says that leaving the party or the hearthstone is the way out.
+
 # 0.1.455 - Out of Sunken Temple
 
 - Find exit in Sunken Temple says what is quicker than the swim: leave the party, which puts you outside after a minute, or use your hearthstone.
