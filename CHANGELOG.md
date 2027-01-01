@@ -1,3 +1,8 @@
+# 0.1.443 - Ziggurats in Stratholme
+
+- Undead side: after Nerub'enkan, Baroness Anastari and Maleki the Pallid the arrow first leads into the ziggurat behind them, to the acolytes. Only when you have cleared it and walk out does it go on to the next boss.
+- A ziggurat or crystal you cleared stays cleared after a /reload.
+
 # 0.1.442 - Easier error copying
 
 - Error window: Copy All is now called Select all, since only Ctrl+C can copy. A click in the text selects everything again instead of losing the selection.

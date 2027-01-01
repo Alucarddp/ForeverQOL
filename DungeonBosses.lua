@@ -88,7 +88,13 @@ local wayOut={key="way out",name="Exit",label="Find exit",stop=true,here="The ex
 -- him, one on each side. The other three are passed anyway.
 local crystals={[429]={
     {key="crystal north",name="North crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=95.5,y=706,z=-25}},
-    {key="crystal south",name="South crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=-170.5,y=704.5,z=-24.8}}}}
+    {key="crystal south",name="South crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=-170.5,y=704.5,z=-24.8}}},
+    -- Stratholme: the acolytes in the ziggurat behind each of these three keep the gate
+    -- to Ramstein shut. after: the boss that stands in front of it.
+    [329]={
+    {key="tower nerubenkan",name="Nerub'enkan's ziggurat",stop=true,after="nerubenkan",gate="ramstein the gorger",here="Kill the 5 acolytes inside",spot={x=3840.5,y=-3491,z=137.6}},
+    {key="tower anastari",name="Anastari's ziggurat",stop=true,after="baroness anastari",gate="ramstein the gorger",here="Kill the 5 acolytes inside",spot={x=3847.5,y=-3756.8,z=143.4}},
+    {key="tower maleki",name="Maleki's ziggurat",stop=true,after="maleki the pallid",gate="ramstein the gorger",here="Kill the 5 acolytes inside",spot={x=4063.5,y=-3673.5,z=130}}}}
 function T.stops(id)
     if id==229 and seal()~="done" then return {vaelan,wayOut} end
     return {wayOut}
@@ -234,7 +240,12 @@ local function run()
 end
 function T.dead(id,b)
     -- Vaelan is done once he has taken or given the quest.
-    if b.boss then return killed[b.key]==true end
+    if b.boss or b.after then
+        -- Kept with the run, so a /reload does not send you back.
+        local r=run()
+        if r and r.map==id and type(r.cleared)=="table" and r.cleared[b.key]==true then return true end
+        return killed[b.key]==true and (not r or r.uid==killedRun)
+    end
     if b.stop then return b==vaelan and b.was~=nil and b.was~="busy" and seal()~=b.was end
     local r=run()
     if r and r.map==id then
@@ -508,7 +519,32 @@ local function crystal(id,b,f)
     end
     return first
 end
+local function clear(id,c)
+    local r=run()
+    if r and r.map==id and r.uid~=killedRun then killedRun,killed,seen=r.uid,{},{} end
+    c.near,killed[c.key]=nil,true
+    if r and r.map==id then
+        r.cleared=type(r.cleared)=="table" and r.cleared or {};r.cleared[c.key]=true
+    end
+    T.replan,T.dirty=true,true
+end
+-- The ziggurat to clear now: the nearest one whose boss is dead, until the gate is open.
+local function tower(id,f)
+    local best,near
+    for _,c in ipairs(crystals[id] or {}) do
+        if c.after and not T.dead(id,c) then
+            local dead,open
+            for _,b in ipairs(T.list(id)) do
+                if b.key==c.after then dead=T.dead(id,b) elseif b.key==c.gate then open=T.dead(id,b) end
+            end
+            local d=dead and not open and apart(c,f)
+            if d and (not near or d<near) then best,near=c,d end
+        end
+    end
+    return best
+end
 -- A crystal counts as off once you were at it and walked on, alive and out of combat.
+-- The same goes for a ziggurat.
 local function visit(id,f)
     for _,c in ipairs(crystals[id] or {}) do
         if read(UnitIsDeadOrGhost,"player") then c.near=nil
@@ -516,12 +552,24 @@ local function visit(id,f)
             local d,up=apart(c,f)
             if d<16 and up<8 then c.near=true
             elseif d>32 and c.near and not InCombatLockdown() then
-                c.near,killed[c.key]=nil,true
-                T.replan,T.dirty=true,true
+                clear(id,c)
             end
         end
     end
 end
+-- Also without the arrow, for whoever switches it on later in the run.
+function T.near(f)
+    local id=ns.RouteBook.here()
+    if id then visit(id,f) end
+end
+-- The crystal in a ziggurat breaks with the last acolyte, and the whole dungeon hears it.
+local yell=CreateFrame("Frame")
+yell:RegisterEvent("CHAT_MSG_MONSTER_YELL")
+yell:SetScript("OnEvent",function(_,_,said)
+    said=text(said)
+    if not said or not said:find("Ash'ari",1,true) or ns.RouteBook.here()~=329 then return end
+    for _,c in ipairs(crystals[329]) do if c.near and not T.dead(329,c) then clear(329,c);return end end
+end)
 local remember
 local function nextBoss(id,f)
     if T.manual then
@@ -541,6 +589,8 @@ local function nextBoss(id,f)
     local state,which=seal()
     local call=id==229 and state=="ready" and ns.RouteBook.wing()~="ubrs" and not (T.passed and T.passed.vaelan)
     if call and which==4743 then vaelan.was=state;return vaelan end
+    local z=f and tower(id,f)
+    if z then return z end
     for _,b in ipairs(T.order(id,f)) do
         if here(b,ns.RouteBook.wing()) and T.onRoute(id,b) and not T.dead(id,b) and not (T.passed and T.passed[b.key]) then return f and crystal(id,b,f) or b end
     end

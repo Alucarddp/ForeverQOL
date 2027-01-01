@@ -734,7 +734,7 @@ local function update(_,dt)
             text=("%.0f yd  |  %s"):format(distance,info)
         end
     end
-    if touring() then ns.DungeonTour.tick(f,why,now,f and (f.cameraYaw or f.facing or heading)) end
+    if touring() then ns.DungeonTour.tick(f,why,now,f and (f.cameraYaw or f.facing or heading)) elseif f then ns.DungeonTour.near(f) end
     local p=r[at]
     if p and p.gap and not mode then text="Gap - review before joining" end
     -- Say once when something else takes the marker for more than a moment.
