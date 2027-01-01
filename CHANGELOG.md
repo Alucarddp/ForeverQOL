@@ -1,3 +1,7 @@
+# 0.1.465 - A softer jump in Zul'Farrak
+
+- After Chief Ukorz the arrow leads to another side of the platform. Jumping there cost 6% of the health instead of 28%.
+
 # 0.1.464 - Gahz'rilla
 
 - Zul'Farrak: the arrow knows where Gahz'rilla is. Add him on the boss screen when you bring the mallet.
