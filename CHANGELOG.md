@@ -1,3 +1,7 @@
+# 0.1.453 - The ledge in Sunken Temple
+
+- The Shade skip run tells you to jump onto the ledge and then across, and the question on the way in explains the jump.
+
 # 0.1.452 - Sunken Temple
 
 - The arrow knows the Sunken Temple: from the entrance to Morphaz and the Shade of Eranikus.

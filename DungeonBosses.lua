@@ -1064,7 +1064,7 @@ local runs={[229]={
     {key="skip",wing="ubrs",short="UBRS skip run",last="General Drakkisath",skip=true,tip="Pyroguard Emberseer, Solakar Flamewreath, then a jump onto the ledge below General Drakkisath. Nobody makes that jump without Aspect of the Pack."}},
     [109]={
     {key="full",short="Full run",last="Shade of Eranikus",tip="The trolls on the balconies, Jammal'an the Prophet, then the dragons. The arrow knows the way to Morphaz and the Shade of Eranikus."},
-    {key="skip",short="Shade skip run",last="Shade of Eranikus",skip=true,tip="Straight to Morphaz and the Shade of Eranikus, for Ysera's Tear. It leaves out the trolls and Jammal'an, with a jump across into the dragons' hall."}}}
+    {key="skip",short="Shade skip run",last="Shade of Eranikus",skip=true,tip="Straight to Morphaz and the Shade of Eranikus, for Ysera's Tear. It leaves out the trolls and Jammal'an, with a jump from a ledge into the dragons' hall. Any class can make it. Hunters dismiss their pet first."}}}
 function T.choice(id)
     local c=ForeverQOLDB and ForeverQOLDB.runChoice
     if type(c)~="table" or c.map~=id then return end
@@ -1142,7 +1142,7 @@ local function buildAsk()
     function ask.update()
         if ask.map~=ns.RouteBook.here() then ask.open=nil;ask:Hide();return end
         if ask.map~=229 then
-            ask.note:SetText("The skip run has a jump");ask.note:SetTextColor(.62,.68,.76)
+            ask.note:SetText("Skip run: a jump from a ledge");ask.note:SetTextColor(.62,.68,.76)
             return
         end
         local have=hunter()
