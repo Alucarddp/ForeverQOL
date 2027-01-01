@@ -1435,12 +1435,27 @@ local function build()
     again:SetScript("OnLeave",function(self) self.over=nil;P.refresh();GameTooltip:Hide() end)
     x:SetScript("OnClick",function() if P.sample then P.preview(false);return end;P.closed=ns.RouteBook.here() or true;P.hide();print("FQ Routes - Shift + right-click the loot rolls dice or type /fqroute bosses to open this screen again."..(T.on and " /fqroute arrow off stops the arrow." or "")) end)
     status=CreateFrame("Button",nil,frame);status:SetSize(WIDE-PAD*2,14)
-    status.text=font(status,10,.75,.75,.75);status.text:SetPoint("LEFT");status.text:SetWidth(WIDE-PAD*2);status.text:SetJustifyH("LEFT")
+    status.text=font(status,10,.75,.75,.75);status.text:SetPoint("LEFT",13,0);status.text:SetWidth(WIDE-PAD*2-13);status.text:SetJustifyH("LEFT")
+    -- Green, orange or red: does the arrow know where you are?
+    local function lamp(size,layer)
+        local t=status:CreateTexture(nil,layer);t:SetSize(size,size);t:SetPoint("CENTER",status,"LEFT",5,0)
+        pcall(function()
+            local m=status:CreateMaskTexture();m:SetAllPoints(t)
+            m:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE");t:AddMaskTexture(m)
+        end)
+        return t
+    end
+    lamp(10,"BACKGROUND"):SetColorTexture(0,0,0,.8);status.light=lamp(8,"ARTWORK")
     status:SetScript("OnClick",function() if not P.sample then ns.RouteBook.controls() end end)
     status:SetScript("OnEnter",function(self)
         if P.sample then return end
-        tip(self);GameTooltip:SetText("Route recording",1,.82,.25)
-        GameTooltip:AddLine(ns.RouteBook.blocked() and "Something else is tracked on the map, and the recorder needs that marker. Click to clear it." or "Click for the recording controls.",1,1,1,true)
+        tip(self);GameTooltip:SetText("Position tracker",1,.82,.25)
+        GameTooltip:AddLine("Green: the arrow knows where you are.",.3,1,.4,true)
+        GameTooltip:AddLine("Orange: it is finding you. Hold the camera still for a moment.",1,.62,.15,true)
+        GameTooltip:AddLine("Red: it cannot find you, the text says why.",1,.35,.3,true)
+        local points=ns.RouteBook.recorded()
+        GameTooltip:AddLine(points and ("Recording this run, %d points."):format(points) or "This run is not being recorded.",.72,.78,.86,true)
+        GameTooltip:AddLine(ns.RouteBook.blocked() and "Something else is tracked on the map, and the tracker needs that marker. Click to clear it." or "Click for the recording controls.",1,1,1,true)
         if ns.DungeonLog.on() then GameTooltip:AddLine("Combat log is on: this run is saved in the Logs folder.",.4,1,.5,true)
         else GameTooltip:AddLine("Combat log is off.",1,.6,.45,true) end
         GameTooltip:Show()
@@ -1546,7 +1561,7 @@ local function arrange()
     local inner=WIDE-PAD*2
     frame:SetWidth(WIDE)
     titleText:SetWidth(WIDE-PAD-62)
-    status:SetWidth(inner);status.text:SetWidth(inner);go:SetWidth(inner)
+    status:SetWidth(inner);status.text:SetWidth(inner-13);go:SetWidth(inner)
     local on=ForeverQOLDB.bossPanelInfo~=false
     for i,pair in ipairs(foot) do
         for k,t in ipairs(pair) do
@@ -1651,6 +1666,7 @@ local function clock(s)
     if s>=3600 then return ("%d:%02d:%02d"):format(s/3600,s/60%60,s%60) end
     return ("%d:%02d"):format(s/60,s%60)
 end
+local LIGHTS={ok={.15,.9,.3},wait={1,.58,.05},bad={.95,.15,.12},off={.45,.47,.52}}
 function P.refresh()
     if not frame or not frame:IsShown() then return end
     local sample=P.sample
@@ -1788,13 +1804,15 @@ function P.refresh()
     end
     y=y-(stops[2] and 48 or 24)
     if calm then status:ClearAllPoints();status:SetPoint("TOPLEFT",PAD,y) end
-    local note,bad
-    if sample then note="Made-up progress, only to try the look" else note,bad=ns.RouteBook.status() end
+    local note,bad,light
+    if sample then note,light="Only an example","ok" else note,bad,light=ns.RouteBook.status() end
+    local glow=LIGHTS[light] or LIGHTS.off
+    status.light:SetColorTexture(glow[1],glow[2],glow[3],1)
     if P.note and GetTime()<P.noteUntil then
         status.text:SetText(P.note);status.text:SetTextColor(P.noteColor[1],P.noteColor[2],P.noteColor[3])
     else
         P.note=nil
-        status.text:SetText(note);status.text:SetTextColor(bad and 1 or .72,bad and .55 or .78,bad and .42 or .86)
+        status.text:SetText(note);status.text:SetTextColor(bad and 1 or light=="wait" and 1 or .72,bad and .55 or light=="wait" and .8 or .78,bad and .42 or light=="wait" and .5 or .86)
     end
     if sample then
         foot[1][2]:SetText("24:10");foot[2][2]:SetText(("%d / %d"):format(down,total))

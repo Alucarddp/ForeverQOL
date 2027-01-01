@@ -177,6 +177,27 @@ local function sample()
         cameraYaw=f.screen and age<=.25 and f.cameraYaw or nil,
         speed=P.number(speed) and speed or f.speed,facing=P.number(face) and face or nil}
 end
+-- For the light on the boss screen: is there a position to lead the arrow with?
+-- good: the last exact position. lostAt: since when there is none, for no clear reason.
+local good,lostAt
+local function tracker()
+    local now,e=GetTime(),ns.DungeonGrid
+    local rough=e and e.rough
+    if good and now-good<1.5 or rough and now-rough.t<.5 then lostAt=nil;return "ok","Tracking" end
+    local blocked=ns.RouteBook.blocked()
+    if blocked then lostAt=nil;return "bad",(blocked:find("quest") and "Quest tracked" or blocked:find("waypoint") and "Waypoint set" or "Other marker")..". Click to clear" end
+    local _,why=sample()
+    local reason=e and e.reason
+    if reason=="world map open" then lostAt=nil;return "bad","Paused: map is open" end
+    if reason=="API unavailable" or why=="Restricted" then return "bad","Not available here" end
+    if InCombatLockdown() then lostAt=nil;return "wait","Waiting: in a fight" end
+    lostAt=lostAt or now
+    if now-lostAt>(e and e.ever and 30 or 90) then return "bad","Lost. Stand still a moment" end
+    local steep=ns.RouteBook.steep()
+    if steep then return "wait",steep:find("Click") and "Click arrow to level camera" or steep end
+    return "wait",why=="Level the camera, then hold it still" and "Level the camera, hold still"
+        or why=="Hold the camera still" and why or "Calibrating"
+end
 local function screen(p)
     return W/2+(cy-p.y)*scale,H/2+(p.x-cx)*scale
 end
@@ -756,6 +777,7 @@ local function update(_,dt)
             text=("%.0f yd  |  %s"):format(distance,info)
         end
     end
+    if f then good=GetTime() end
     if touring() then ns.DungeonTour.tick(f,why,now,f and (f.cameraYaw or f.facing or heading)) elseif f then ns.DungeonTour.near(f) end
     local p=r[at]
     if p and p.gap and not mode then text="Gap - review before joining" end
@@ -1170,6 +1192,7 @@ listener:RegisterEvent("ENCOUNTER_END")
 listener:SetScript("OnEvent",function(_,event,id,boss,_,_,success)
     if event=="PLAYER_ENTERING_WORLD" then
         wingSeen,doorWing,chosen=nil,nil,nil
+        good,lostAt=nil,nil
         -- Manual recording stays available while a navigation HUD handles entry.
         if not _G.FQArrowLabActive then beginAuto() end
         return
@@ -1281,21 +1304,20 @@ ns.RouteBook={
         selectRoute(slot)
         hud:Hide()
     end,
+    -- Text, whether it is a problem, and the light: ok, wait, bad or off.
     status=function()
-        if mode~="record" then
+        if mode then
+            local light,note=tracker()
+            return note,light=="bad",light
+        else
             local log=ns.DungeonLog
-            if log and log.on() then return "Combat log on, this run is saved",false end
+            if log and log.on() then return "Combat log on, run is saved",false end
             if log and ForeverQOLDB.dungeonLog then return "Combat log is off. Click to start",true end
-            return "Not recording. Click for controls.",false
+            return "Not recording. Click to open",false
         end
-        if latest then return ("Recording this run, %d points"):format(#r),false end
-        local blocked=ns.RouteBook.blocked()
-        if blocked then return blocked..". Click to clear",true end
-        local _,why=sample()
-        if InCombatLockdown() then return ("Recording, %d points. Fighting"):format(#r),false end
-        if ns.RouteBook.steep() then return ns.RouteBook.steep(),true end
-        return why and why:gsub(", then hold it still",", then hold still") or "Finding your position",true
     end,
+    -- Points saved of this run, or nothing when it is not being recorded.
+    recorded=function() return mode=="record" and #r or nil end,
     controls=function()
         local id=instance()
         if not id or not defaultKey[id] then return end

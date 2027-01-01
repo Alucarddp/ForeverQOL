@@ -1,3 +1,7 @@
+# 0.1.448 - A light for the tracker
+
+- The bottom line of the boss screen shows with a light whether the arrow knows where you are: green for tracking, orange while it is finding you, red when it cannot, with the reason. Recording details moved to its tooltip.
+
 # 0.1.447 - Hearthsinger Forresten from the undead side
 
 - Hearthsinger Forresten shows on both sides of Stratholme. Double-click him at the service entrance and the arrow leads straight to him. When he is not in the first place, it goes on to the second, and then on with the route.
