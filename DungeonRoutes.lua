@@ -1261,7 +1261,11 @@ ns.RouteBook={
         elseif e.reason=="Quest tracked" then return "A quest is tracked"
         elseif e.reason=="Waypoint placed" then return "A waypoint is set" end
     end,
-    name=function(id) return books[defaultKey[id]][2] end,
+    -- The boss screen can ask before the recorder has seen the dungeon.
+    name=function(id)
+        local key=ensure(id)
+        return key and books[key][2] or "Dungeon"
+    end,
     -- The name with the side or wing, where the dungeon has those.
     side=function(id)
         local w=(id==329 or id==429) and ns.RouteBook.wing()

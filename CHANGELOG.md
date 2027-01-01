@@ -1,3 +1,8 @@
+# 0.1.464 - Gahz'rilla
+
+- Zul'Farrak: the arrow knows where Gahz'rilla is. Add him on the boss screen when you bring the mallet.
+- Fixed an error on entering Zul'Farrak and the nine dungeons that got a boss list in 0.1.462. It also kept the combat log from starting there.
+
 # 0.1.463 - A check of every dungeon
 
 - The arrow knows eight more bosses: Goraluk Anvilcrack, Jed Runewatcher, Death Knight Darkreaver, Postmaster Malown, Ezra Grimm, Crimson Hammersmith, Black Guard Swordsmith and Cho'Rush the Observer. Their places come from real kills. They are optional: add them on the boss screen.

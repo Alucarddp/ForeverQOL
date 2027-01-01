@@ -101,6 +101,7 @@ local spots={[289]={["kirtonos the herald"]={x=301,y=95,z=104},kormok={x=-30,y=1
     [329]={skul={x=3482,y=-3318,z=131},stonespine={x=4005,y=-3590,z=129},["ezra grimm"]={x=3484,y=-3306,z=131},["postmaster malown"]={x=3698,y=-3391,z=132},
         ["crimson hammersmith"]={x=3578,y=-3000,z=125},["black guard swordsmith"]={x=3829,y=-3691,z=143}},
     [229]={["goraluk anvilcrack"]={x=133,y=-261,z=91.3},["jed runewatcher"]={x=133,y=-309,z=72}},
+    [209]={gahzrilla={x=1681,y=1206,z=10}},
     [429]={["chorush the observer"]={x=828,y=487,z=37}},
     [34]={["bruegal ironknuckle"]={x=157,y=-45,z=-35}}}
 -- Bosses that stand in another cell every time. The arrow leads to the place with
@@ -2144,6 +2145,8 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
     end
     local id=ns.RouteBook.here()
     if event=="PLAYER_ENTERING_WORLD" then
+        -- First of all: trouble with the screen must not cost the log of the run.
+        L.update()
         P.preview(false);ns.RouteArrow.preview(false)
         T.finished=nil
         if id~=leftID or not leftAt or GetTime()-leftAt>1800 then killed,seen={},{} end
@@ -2151,7 +2154,6 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
         if id and T.list(id) then P.show() elseif frame then P.hide() end
         -- The gold log and the recorder settle first: they know whether it is a new run.
         if id and T.list(id) then C_Timer.After(1.5,runs[id] and T.arrive or T.resume) end
-        L.update()
         return
     end
     name=text(name)
