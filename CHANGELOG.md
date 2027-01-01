@@ -1,3 +1,7 @@
+# 0.1.460 - Shaper's Terrace
+
+- New route: Shaper's Terrace, from the entrance past nine bosses to the Direhorn Matriarch. Ravasaur Hunters are in the list, but nobody has recorded where they are yet.
+
 # 0.1.459 - A calm minimap
 
 - In some dungeons the game's own arrow at the edge of the minimap jumped around all the time, along with the markers the position comes from. It is now hidden while the tracker works.

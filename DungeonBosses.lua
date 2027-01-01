@@ -42,7 +42,8 @@ local bosses={
     -- "aside": a full boss, but off the way to the last one.
     [2974]={{"Impaan the Imprisoner",nil,"aside"},{"Withermaw",nil,"aside"},{"Bonesnout the Unbroken",nil,"aside"},{"Unbound Spirit",nil,"aside"},{"Elder Shaman Bloodmane",nil,"aside"},
         {"Blackmaw Behemoth",247996},{"Varrox Bleakhoof",247234}},
-    [3001]={},
+    [3001]={{"Cinder",261974},{"Titanosaur",253201},{"Snowtalon",262297},{"Vitrix",272561},{"Venomridge",261813},{"Bolt",262081},
+        {"Thunderhoof",261812},{"Nanaya",261809},{"Direhorn Matriarch",262127},{"Ravasaur Hunters",nil,"aside"}},
 }
 -- Dungeons with several wings: how many bosses in the lists above belong to each.
 -- Rare and summoned bosses only show on the side they belong to.
@@ -110,6 +111,7 @@ local crystals={[429]={
 -- Where running out is the slow way: leaving the party puts you outside after a minute.
 local quicker={[109]={way="Quicker: leave the party or hearthstone",done="Done: leave the party or hearth"}}
 quicker[2974]={way=quicker[109].way,done=quicker[109].done,none="No way up known: leave the party or hearth"}
+quicker[3001]={way=quicker[109].way,done=quicker[109].done,none="No way out known: leave the party or hearth"}
 -- Drops that end in water, by the edge to jump from.
 local lakes={[2974]={{x=3469.6,y=3192.5},{x=3416,y=2934.5}}}
 function T.stops(id)
