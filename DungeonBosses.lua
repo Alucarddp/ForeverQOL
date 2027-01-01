@@ -83,7 +83,7 @@ local pairsUp={[109]={hazzas="Morphaz"}}
 local onArrival={[429]={["guard slipkik"]="Shift+right-click to skip it",["captain kromcrush"]="Shift+right-click to skip it"},
     [229]={["pyroguard emberseer"]="Kill the Incarcerators to free him"}}
 -- Entrances of wings without a ready-made route, for the way out.
-local exits={[429]={{x=193,y=-242,z=-28}}}
+local exits={[429]={{x=193,y=-242,z=-28}},[3001]={{x=-6053,y=-1673,z=13}}}
 -- Places the arrow can lead to that are no boss: the way out, and Vaelan, who
 -- takes the Seal of Ascension quests in Lower Blackrock Spire.
 local function quest(fn,q) return C_QuestLog and read(C_QuestLog[fn],q)==true end
@@ -111,11 +111,13 @@ local crystals={[429]={
 -- Where running out is the slow way: leaving the party puts you outside after a minute.
 local quicker={[109]={way="Quicker: leave the party or hearthstone",done="Done: leave the party or hearth"}}
 quicker[2974]={way=quicker[109].way,done=quicker[109].done,none="No way up known: leave the party or hearth"}
-quicker[3001]={way=quicker[109].way,done=quicker[109].done,none="No way out known: leave the party or hearth"}
+-- Here the last cliff is the way out: whoever jumps lands outside.
+quicker[3001]={way="Jump off the cliff, it takes you outside",done="Done: Find exit leads to the cliff",here="Jump off the cliff here"}
 -- Drops that end in water, by the edge to jump from.
 local lakes={[2974]={{x=3469.6,y=3192.5},{x=3416,y=2934.5}}}
 function T.stops(id)
     wayOut.needs=quicker[id] and quicker[id].way or nil
+    wayOut.here=quicker[id] and quicker[id].here or "The exit is right here"
     if id==229 and seal()~="done" then return {vaelan,wayOut} end
     return {wayOut}
 end
@@ -957,7 +959,8 @@ function T.tick(f,why,now,face)
     if g.lost and now-(guide.lost or now)>1.5 and now-planned>2.5 then plan(id,f,now);return end
     local stop=guide.path[#guide.path]
     local far=sqrt((stop.x-f.x)^2+(stop.y-f.y)^2)
-    if far<7 and math.abs(stop.z-f.z)<6 then arrived=true elseif far>12 then arrived=nil end
+    -- The height of the cliff is a guess, so it does not count there.
+    if far<7 and (math.abs(stop.z-f.z)<6 or target==wayOut and quicker[id] and quicker[id].here) then arrived=true elseif far>12 then arrived=nil end
     if target.places then lookFor(target,f,now);if T.replan then return end end
     if g.done and not arrived and now-planned>2.5 then plan(id,f,now);return end
     if arrived then A.clear();if A.point then A.point() end;A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or target.needs or "Shift+right-click to skip it");return end
@@ -1565,7 +1568,7 @@ local function build()
         e:SetScript("OnEnter",function(self)
             tip(self);GameTooltip:SetText(b.label or b.name,1,.82,.25)
             if b==wayOut then GameTooltip:AddLine("Shows the arrow to the exit of the dungeon.",1,1,1,true)
-                local tip=quicker[ns.RouteBook.here() or 0];if tip then GameTooltip:AddLine(tip.way..". Leaving puts you outside after a minute.",.4,1,.5,true) end
+                local tip=quicker[ns.RouteBook.here() or 0];if tip then GameTooltip:AddLine(tip.way..". Leaving the party puts you outside after a minute.",.4,1,.5,true) end
             else
                 local state,q=seal()
                 GameTooltip:AddLine(state=="ready" and "Seal of Ascension is ready to hand in. Shows the arrow to Vaelan."

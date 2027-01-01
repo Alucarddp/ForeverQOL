@@ -1,3 +1,7 @@
+# 0.1.461 - Out of Shaper's Terrace
+
+- Find exit now works in Shaper's Terrace: it leads to the cliff past the last boss. Jump off and you are outside.
+
 # 0.1.460 - Shaper's Terrace
 
 - New route: Shaper's Terrace, from the entrance past nine bosses to the Direhorn Matriarch. Ravasaur Hunters are in the list, but nobody has recorded where they are yet.
