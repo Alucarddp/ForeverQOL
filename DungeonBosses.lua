@@ -40,10 +40,25 @@ local bosses={
         {"Shade of Eranikus",5709},{"Avatar of Hakkar",8443,O}},
     [34]={{"Targorr the Dread",1696},{"Kam Deepfury",1666},{"Hamhock",1717},{"Dextren Ward",1663},{"Bazil Thredd",1716},{"Bruegal Ironknuckle",1720,O}},
     -- "aside": a full boss, but off the way to the last one.
-    [2974]={{"Impaan the Imprisoner",nil,"aside"},{"Withermaw",nil,"aside"},{"Bonesnout the Unbroken",nil,"aside"},{"Unbound Spirit",nil,"aside"},{"Elder Shaman Bloodmane",nil,"aside"},
+    [2974]={{"Impaan the Imprisoner",247206,"aside"},{"Withermaw",247195,"aside"},{"Bonesnout the Unbroken",247198,"aside"},{"Unbound Spirit",247231,"aside"},{"Elder Shaman Bloodmane",247209,"aside"},
         {"Blackmaw Behemoth",247996},{"Varrox Bleakhoof",247234}},
     [3001]={{"Cinder",261974},{"Titanosaur",253201},{"Snowtalon",262297},{"Vitrix",272561},{"Venomridge",261813},{"Bolt",262081},
-        {"Thunderhoof",261812},{"Nanaya",261809},{"Direhorn Matriarch",262127},{"Ravasaur Hunters",nil,"aside"}},
+        {"Thunderhoof",261812},{"Nanaya",261809},{"Direhorn Matriarch",262127},{"Ravasaur Hunters",253218,"aside"}},
+    [209]={{"Theka the Martyr",7272},{"Antu'sul",8127},{"Witch Doctor Zum'rah",7271},{"Nekrum Gutchewer",7796},{"Shadowpriest Sezz'ziz",7275},
+        {"Chief Ukorz Sandscalp",7267},{"Hydromancer Velratha",7795},{"Gahz'rilla",7273,O},{"Dustwraith",10081,O},{"Zerillis",10082,O},{"Sandarr Dunereaver",10080,O}},
+    -- Without a route so far: the boss screen still shows who is in there.
+    [389]={{"Oggleflint",11517},{"Taragaman the Hungerer",11520},{"Jergosh the Invoker",11518},{"Bazzalan",11519}},
+    [43]={{"Lord Cobrahn",3669},{"Lady Anacondra",3671},{"Kresh",3653},{"Lord Pythas",3670},{"Skum",3674},{"Lord Serpentis",3673},
+        {"Verdan the Everliving",5775},{"Mutanus the Devourer",3654},{"Deviate Faerie Dragon",5912,O}},
+    [36]={{"Rhahk'Zor",644},{"Sneed",643},{"Gilnid",1763},{"Mr. Smite",646},{"Captain Greenskin",647},{"Edwin VanCleef",639},{"Cookie",645},{"Miner Johnson",3586,O}},
+    [33]={{"Rethilgore",3914},{"Razorclaw the Butcher",3886},{"Baron Silverlaine",3887},{"Commander Springvale",4278},{"Odo the Blindwatcher",4279},
+        {"Fenrus the Devourer",4274},{"Wolf Master Nandos",3927},{"Archmage Arugal",4275},{"Deathsworn Captain",3872,O}},
+    [48]={{"Ghamoo-ra",4887},{"Lady Sarevess",4831},{"Gelihast",6243},{"Lorgus Jett",12902},{"Old Serra'kis",4830},{"Twilight Lord Kelris",4832},{"Aku'mai",4829}},
+    [90]={{"Grubbis",7361},{"Viscous Fallout",7079},{"Electrocutioner 6000",6235},{"Crowd Pummeler 9-60",6229},{"Mekgineer Thermaplugg",7800},{"Dark Iron Ambassador",6228,O}},
+    [47]={{"Roogug",6168},{"Aggem Thorncurse",4424},{"Death Speaker Jargba",4428},{"Overlord Ramtusk",4420},{"Agathelos the Raging",4422},{"Charlga Razorflank",4421},
+        {"Blind Hunter",4425,O},{"Earthcaller Halmgar",4842,O}},
+    [129]={{"Tuten'kash",7355},{"Mordresh Fire Eye",7357},{"Glutton",8567},{"Amnennar the Coldbringer",7358},{"Plaguemaw the Rotting",7356,O},{"Ragglesnout",7354,O}},
+    [70]={{"Revelosh",6910},{"Ironaya",7228},{"Obsidian Sentinel",7023},{"Ancient Stone Keeper",7206},{"Galgann Firehammer",7291},{"Grimlok",4854},{"Archaedas",2748}},
 }
 -- Dungeons with several wings: how many bosses in the lists above belong to each.
 -- Rare and summoned bosses only show on the side they belong to.
@@ -59,6 +74,18 @@ local function same(a,b)
     local n=min(#a,#b)
     return n>=4 and a:sub(1,n)==b:sub(1,n)
 end
+-- The creature behind a boss of a dungeon that fills its list from your own runs. The
+-- game does not tell it inside a dungeon, so without these there is only his initials.
+T.faces={["saltspine"]=260322,["shadetooth"]=260325,["relic guardian"]=260326,
+    ["atrexis the grave knight"]=247126,["arcane anomaly"]=245999,["fel ancient"]=246003,["unstable sentinel"]=246017,["mana devourer"]=246008,["shade of the archmage"]=246020,["arcanic enigma"]=246016,["lyn the ignored"]=247032,
+    ["faldrim anvilmar"]=261306,["plunder"]=261311,["durgen dirgehammer"]=261319,
+    ["the baron"]=250660,["witherfang"]=250483,["viktor the vile"]=256035,["the abandoned"]=250631,["bjork"]=256097,["rathmael"]=250657,
+    ["interrogator vishas"]=3983,["bloodmage thalnos"]=4543,["azshir the sleepless"]=6490,["fallen champion"]=6488,["ironspine"]=6489,["houndmaster loksey"]=3974,["arcanist doan"]=6487,["herod"]=3975,
+    ["high inquisitor fairbanks"]=4542,["scarlet commander mograine"]=3976,["high inquisitor whitemane"]=3977,
+    ["zulalai"]=258905,["vartaka"]=258924,["captain dreadrise"]=260042,["minloth the serpent"]=260274,["gill"]=264177,["umbra"]=264172,
+    ["slavecrusher grox"]=258966,["twilight commander zarmok"]=258972,["war handler ashka"]=259281,["nargurk"]=258964,["overlord mugg"]=258968,["bossman toof"]=264773,["kroog"]=262716,
+    ["overseer wrex"]=255391,["the questioner"]=256236,["tidemistress cazass"]=255997,["katerina the cleaner"]=257016,["blazeroar"]=255702,
+    ["theldren"]=16059,["mor grayhoof"]=16080,["isalien"]=16097,["panzor the invincible"]=8923,["king op"]=261993}
 local lists={}
 local function info() ForeverQOLDB.bossInfo=type(ForeverQOLDB.bossInfo)=="table" and ForeverQOLDB.bossInfo or {};return ForeverQOLDB.bossInfo end
 -- Places from the game's own combat log, for a boss that was killed while the
@@ -77,7 +104,8 @@ local needs={[429]={["immolthar"]="All 5 crystals must be off",
         ["guard slipkik"]="Door key is in Fengus's chest",["captain kromcrush"]="Guard Mol'dar has the door key"},
     [229]={["pyroguard emberseer"]="Door opens after all 7 side rooms"},
     [230]={magmus="Light both braziers to open the door"},
-    [109]={["shade of eranikus"]="Dragonkin left alive join his fight"}}
+    [109]={["shade of eranikus"]="Dragonkin left alive join his fight"},
+    [209]={["nekrum gutchewer"]="Free the prisoners, then hold the stairs",["chief ukorz sandscalp"]="Ask Weegli to blow up the door",["gahzrilla"]="Needs the Mallet of Zul'Farrak"}}
 -- Two that are one fight: the game only names the first.
 local pairsUp={[109]={hazzas="Morphaz"}}
 local onArrival={[429]={["guard slipkik"]="Shift+right-click to skip it",["captain kromcrush"]="Shift+right-click to skip it"},
@@ -165,7 +193,7 @@ function T.list(id)
             for _,o in ipairs(out) do if same(o.name,b.name) then have=true;o.npc=o.npc or b.npc;break end end
             if not have then out[#out+1]={name=b.name,npc=b.npc,optional=extra,key=norm(b.name),learned=b} end
         end
-        for _,b in ipairs(out) do b.spot=spots[id] and spots[id][b.key];b.roam=roams[id] and roams[id][b.key];b.needs=needs[id] and needs[id][b.key];b.here=onArrival[id] and onArrival[id][b.key]
+        for _,b in ipairs(out) do b.npc=b.npc or T.faces[b.key];b.spot=spots[id] and spots[id][b.key];b.roam=roams[id] and roams[id][b.key];b.needs=needs[id] and needs[id][b.key];b.here=onArrival[id] and onArrival[id][b.key]
             b.places=places[id] and places[id][b.key];b.with=pairsUp[id] and pairsUp[id][b.key]
             if b.places then b.spot,b.here=b.places[1],"In a house here, if he is up" end
         end
@@ -207,7 +235,7 @@ local function learn(id,name)
         if #all[id]>=24 then return end
         local entry={name=name}
         table.insert(all[id],entry)
-        b={name=name,key=norm(name),learned=entry}
+        b={name=name,key=norm(name),learned=entry};b.npc=T.faces[b.key]
         table.insert(T.list(id),b)
         T.dirty=true
     end

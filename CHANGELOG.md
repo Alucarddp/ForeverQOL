@@ -1,3 +1,9 @@
+# 0.1.462 - Zul'Farrak
+
+- New route: Zul'Farrak, past all seven bosses and back to the entrance. It goes over the pyramid and down from the Chief's platform to Hydromancer Velratha.
+- Dungeons without a route show the faces of their bosses on the boss screen, instead of their initials.
+- Nine dungeons without a route show all their bosses on the first visit: Ragefire Chasm, Wailing Caverns, Deadmines, Shadowfang Keep, Blackfathom Deeps, Gnomeregan, Razorfen Kraul, Razorfen Downs and Uldaman.
+
 # 0.1.461 - Out of Shaper's Terrace
 
 - Find exit now works in Shaper's Terrace: it leads to the cliff past the last boss. Jump off and you are outside.
