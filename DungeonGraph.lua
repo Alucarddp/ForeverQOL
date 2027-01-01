@@ -78,7 +78,7 @@ function G.build(lists,pause,floors)
                 local d=dist(prev,q)
                 -- A gap may cut through a wall. Use one only when nothing else fits.
                 -- A short one is only a moment without a position.
-                local gap=p.gap and d>ns.RouteFollow.HOP
+                local gap=p.gap and (d>ns.RouteFollow.HOP or p.drop)
                 -- On a ready-made route a player really went that way.
                 -- Steeper than any stairs: a drop from a ledge. No way back up.
                 local fall,flat=prev.z-q.z,sqrt((prev.x-q.x)^2+(prev.y-q.y)^2)

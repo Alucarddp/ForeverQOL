@@ -1,3 +1,11 @@
+# 0.1.463 - A check of every dungeon
+
+- The arrow knows eight more bosses: Goraluk Anvilcrack, Jed Runewatcher, Death Knight Darkreaver, Postmaster Malown, Ezra Grimm, Crimson Hammersmith, Black Guard Swordsmith and Cho'Rush the Observer. Their places come from real kills. They are optional: add them on the boss screen.
+- Blackrock Depths: Find exit no longer leads back up two drops that nobody can climb. It says to leave the party or use your hearthstone.
+- The alert for a rare boss now works inside dungeons. The game hides names there, so it goes by the rare marking instead. Without a known place for him it says "A rare is up!".
+- Solakar Flamewreath and a few others die without the game reporting it, and the arrow kept pointing at them. It now goes on after a fight at his place, or once a later boss is dead. They no longer keep "Start a new run" from showing.
+- Picking a boss without a route says so on the boss screen, instead of only in chat.
+
 # 0.1.462 - Zul'Farrak
 
 - New route: Zul'Farrak, past all seven bosses and back to the entrance. It goes over the pyramid and down from the Chief's platform to Hydromancer Velratha.

@@ -28,7 +28,7 @@ local bosses={
         {"Guard Mol'dar",14326},{"Stomper Kreeg",14322},{"Guard Fengus",14321},{"Guard Slip'kik",14323},{"Captain Kromcrush",14325},{"King Gordok",11501},{"Cho'Rush the Observer",14324,O}},
     [229]={{"Highlord Omokk",9196},{"Shadow Hunter Vosh'gajin",9236},{"War Master Voone",9237},{"Mother Smolderweb",10596},
         {"Quartermaster Zigris",9736},{"Halycon",10220},{"Gizrul the Slavener",10268},{"Overlord Wyrmthalak",9568},{"Urok Doomhowl",10584,O},
-        {"Pyroguard Emberseer",9816},{"Solakar Flamewreath",10264},{"Goraluk Anvilcrack",10899},{"Warchief Rend Blackhand",10429},
+        {"Pyroguard Emberseer",9816},{"Solakar Flamewreath",10264},{"Goraluk Anvilcrack",10899,O},{"Warchief Rend Blackhand",10429},
         {"The Beast",10430},{"Lord Valthalak",16042,O},{"General Drakkisath",10363},{"Jed Runewatcher",10509,O}},
     [230]={{"High Interrogator Gerstahn",9018},{"Lord Roccor",9025},{"Houndmaster Grebmar",9319},{"Pyromancer Loregrain",9024},
         {"Fineous Darkvire",9056},{"Warder Stilgiss",9041},{"Lord Incendius",9017},{"Bael'Gar",9016},{"General Angerforge",9033},
@@ -85,13 +85,23 @@ T.faces={["saltspine"]=260322,["shadetooth"]=260325,["relic guardian"]=260326,
     ["zulalai"]=258905,["vartaka"]=258924,["captain dreadrise"]=260042,["minloth the serpent"]=260274,["gill"]=264177,["umbra"]=264172,
     ["slavecrusher grox"]=258966,["twilight commander zarmok"]=258972,["war handler ashka"]=259281,["nargurk"]=258964,["overlord mugg"]=258968,["bossman toof"]=264773,["kroog"]=262716,
     ["overseer wrex"]=255391,["the questioner"]=256236,["tidemistress cazass"]=255997,["katerina the cleaner"]=257016,["blazeroar"]=255702,
-    ["theldren"]=16059,["mor grayhoof"]=16080,["isalien"]=16097,["panzor the invincible"]=8923,["king op"]=261993}
+    ["theldren"]=16059,["ring of law"]=9027,["the vault"]=9476,["mor grayhoof"]=16080,["isalien"]=16097,["panzor the invincible"]=8923,["king op"]=261993}
+-- Rares by the game's own marking: inside a dungeon that can be read, a name cannot.
+T.rares={["jed runewatcher"]=1,["bruegal ironknuckle"]=1,skul=1,stonespine=1,["hearthsinger forresten"]=1,dustwraith=1,zerillis=1,["sandarr dunereaver"]=1,
+    ["meshlok the harvester"]=1,tsuzee=1,["miner johnson"]=1,["deathsworn captain"]=1,["dark iron ambassador"]=1,["blind hunter"]=1,["earthcaller halmgar"]=1,
+    ragglesnout=1,["deviate faerie dragon"]=1,["panzor the invincible"]=1}
+-- The game reports the other bosses when they die. These it never does.
+T.silent={["solakar flamewreath"]=1,["goraluk anvilcrack"]=1,["postmaster malown"]=1,["death knight darkreaver"]=1,["chorush the observer"]=1}
+T.reported={skul=1,stonespine=1,["hearthsinger forresten"]=1}
 local lists={}
 local function info() ForeverQOLDB.bossInfo=type(ForeverQOLDB.bossInfo)=="table" and ForeverQOLDB.bossInfo or {};return ForeverQOLDB.bossInfo end
 -- Places from the game's own combat log, for a boss that was killed while the
 -- recorder had no position. Used once a recording passes that spot.
-local spots={[289]={["kirtonos the herald"]={x=301,y=95,z=104},kormok={x=-30,y=129,z=83.3}},
-    [329]={skul={x=3482,y=-3318,z=131},stonespine={x=4005,y=-3590,z=129}},
+local spots={[289]={["kirtonos the herald"]={x=301,y=95,z=104},kormok={x=-30,y=129,z=83.3},["death knight darkreaver"]={x=140,y=168,z=94}},
+    [329]={skul={x=3482,y=-3318,z=131},stonespine={x=4005,y=-3590,z=129},["ezra grimm"]={x=3484,y=-3306,z=131},["postmaster malown"]={x=3698,y=-3391,z=132},
+        ["crimson hammersmith"]={x=3578,y=-3000,z=125},["black guard swordsmith"]={x=3829,y=-3691,z=143}},
+    [229]={["goraluk anvilcrack"]={x=133,y=-261,z=91.3},["jed runewatcher"]={x=133,y=-309,z=72}},
+    [429]={["chorush the observer"]={x=828,y=487,z=37}},
     [34]={["bruegal ironknuckle"]={x=157,y=-45,z=-35}}}
 -- Bosses that stand in another cell every time. The arrow leads to the place with
 -- all of those cells in reach, and a click on the portrait finds the boss.
@@ -139,6 +149,7 @@ local crystals={[429]={
 -- Where running out is the slow way: leaving the party puts you outside after a minute.
 local quicker={[109]={way="Quicker: leave the party or hearthstone",done="Done: leave the party or hearth"}}
 quicker[2974]={way=quicker[109].way,done=quicker[109].done,none="No way up known: leave the party or hearth"}
+quicker[230]=quicker[2974]
 -- Here the last cliff is the way out: whoever jumps lands outside.
 quicker[3001]={way="Jump off the cliff, it takes you outside",done="Done: Find exit leads to the cliff",here="Jump off the cliff here"}
 -- Drops that end in water, by the edge to jump from.
@@ -193,7 +204,7 @@ function T.list(id)
             for _,o in ipairs(out) do if same(o.name,b.name) then have=true;o.npc=o.npc or b.npc;break end end
             if not have then out[#out+1]={name=b.name,npc=b.npc,optional=extra,key=norm(b.name),learned=b} end
         end
-        for _,b in ipairs(out) do b.npc=b.npc or T.faces[b.key];b.spot=spots[id] and spots[id][b.key];b.roam=roams[id] and roams[id][b.key];b.needs=needs[id] and needs[id][b.key];b.here=onArrival[id] and onArrival[id][b.key]
+        for _,b in ipairs(out) do b.npc=b.npc or T.faces[b.key];b.rare=T.rares[b.key]~=nil;b.silent=T.silent[b.key]~=nil or b.rare and not T.reported[b.key];b.spot=spots[id] and spots[id][b.key];b.roam=roams[id] and roams[id][b.key];b.needs=needs[id] and needs[id][b.key];b.here=onArrival[id] and onArrival[id][b.key]
             b.places=places[id] and places[id][b.key];b.with=pairsUp[id] and pairsUp[id][b.key]
             if b.places then b.spot,b.here=b.places[1],"In a house here, if he is up" end
         end
@@ -322,6 +333,26 @@ function T.dead(id,b)
 end
 -- Some bosses, such as Solakar Flamewreath, die without the game saying so. Then the
 -- body tells, as long as someone in the group still has it targeted.
+-- Which rare this is: the one that belongs here, or the only one it can be.
+function T.whichRare(id)
+    local f,one,n,best,near=T.lastFix,nil,0,nil,nil
+    for _,b in ipairs(T.shown(id)) do
+        if b.rare and not T.dead(id,b) then
+            local p=b.spot
+            if p and f then
+                for _,q in ipairs(b.places or {p}) do
+                    local d=(q.x-f.x)^2+(q.y-f.y)^2
+                    if d<4900 and (not near or d<near) then best,near=b,d end
+                end
+            else one,n=b,n+1 end
+        end
+    end
+    return best or n==1 and one or nil
+end
+function T.isRare(unit)
+    local kind=text(read(UnitClassification,unit))
+    return (kind=="rare" or kind=="rareelite") and read(UnitPlayerControlled,unit)~=true
+end
 local watch={"target","mouseover","focus"}
 for i=1,4 do watch[#watch+1]="party"..i.."target" end
 for i=1,15 do watch[#watch+1]="raid"..i.."target" end
@@ -334,9 +365,10 @@ local function bodies(id)
         if read(UnitIsDead,unit)==true then
             local who,guid=text(read(UnitName,unit)),text(read(UnitGUID,unit))
             local npc=guid and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "")
-            for _,b in ipairs((npc or who) and T.list(id) or {}) do
+            local rare=not npc and not who and T.isRare(unit) and T.whichRare(id) or nil
+            for _,b in ipairs((npc or who or rare) and T.list(id) or {}) do
                 -- By its creature ID where there is one: a player can carry any name.
-                local it=b.npc and npc and npc==b.npc or not guid and who and norm(who)==norm(b.name)
+                local it=b==rare or b.npc and npc and npc==b.npc or not guid and who and norm(who)==norm(b.name)
                 if it and not T.dead(id,b) then
                     killed[b.key]=true
                     -- In the run itself, so a reload does not forget it.
@@ -708,8 +740,12 @@ local function nextBoss(id,f)
     if call and which==4743 then vaelan.was=state;return vaelan end
     local z=f and tower(id,f)
     if z then return z end
-    for _,b in ipairs(T.order(id,f)) do
-        if here(b,ns.RouteBook.wing()) and T.onRoute(id,b) and not T.dead(id,b) and not (T.passed and T.passed[b.key]) then return f and crystal(id,b,f) or b end
+    local order=T.order(id,f)
+    for i,b in ipairs(order) do
+        -- His death is not reported, so a later boss that is dead says enough.
+        local by
+        if b.silent then for k=i+1,#order do by=by or here(order[k],ns.RouteBook.wing()) and not order[k].silent and T.dead(id,order[k]) end end
+        if not by and here(b,ns.RouteBook.wing()) and T.onRoute(id,b) and not T.dead(id,b) and not (T.passed and T.passed[b.key]) then return f and crystal(id,b,f) or b end
     end
     if call then vaelan.was=state;return vaelan end
 end
@@ -762,21 +798,25 @@ function T.stop(why)
     ns.RouteBook.release()
     if why and not ns.DungeonPanel.say(why) then print("FQ Routes - "..why) end
 end
+-- On the boss screen when it is open, otherwise in chat.
+function T.tell(why)
+    if not ns.DungeonPanel.say(why) then print("FQ Routes - "..why) end
+end
 function T.start(b)
     local id=ns.RouteBook.here()
     if not id or not T.list(id) then print("FQ Routes - Enter a dungeon first.");return end
     if b==vaelan then b.was=seal() end
     if b and b.stop then
         local g=graph(id)
-        if g and not g.ways[b.key] then print("FQ Routes - The exit is not known here yet. Record this dungeon from the entrance twice.");return end
+        if g and not g.ways[b.key] then T.tell("No way out known here yet.");return end
     elseif b and not T.located(id,b) then
-        print("FQ Routes - "..b.name.." is not on any recording yet. Kill it once while recording.");return
+        T.tell("No route to "..b.name.." yet. Kill him once, then the arrow knows the way.");return
     end
-    if b and T.dead(id,b) then print("FQ Routes - "..b.name.." is already dead.");return end
+    if b and T.dead(id,b) then T.tell(b.name.." is already dead.");return end
     if not b then
         local any
         for _,w in ipairs(T.list(id)) do if T.located(id,w) then any=true end end
-        if not any then print("FQ Routes - No bosses recorded here yet. Clear the dungeon once while recording.");return end
+        if not any then T.tell("No route here yet. Clear it once, then the arrow knows the way.");return end
     end
     if not ns.RouteBook.hold(id) then return end
     -- Someone who sent Vaelan away does not want him after the next boss either.
@@ -1814,7 +1854,7 @@ function P.refresh()
     local n=0
     local left=false
     for _,b in ipairs(not sample and P.order or {}) do
-        if here(b,ns.RouteBook.wing()) and T.onRoute(id,b) then n=n+1;place[b]=n;left=left or not T.dead(id,b) end
+        if here(b,ns.RouteBook.wing()) and T.onRoute(id,b) then n=n+1;place[b]=n;left=left or not b.silent and not T.dead(id,b) end
     end
     -- Everything the arrow can lead to is dead: offer a new run instead.
     P.done=n>0 and not left and run()~=nil
@@ -1851,7 +1891,7 @@ function P.refresh()
             spot=not dead and place[b]
         end
         if ForeverQOLDB.bossPanelNumbers==false then spot=nil end
-        if route then total=total+1;if dead then down=down+1 end end
+        if route and (dead or not b.silent) then total=total+1;if dead then down=down+1 end end
         local look=b.npc and display(b.npc)
         local drawn=look and type(SetPortraitTextureFromCreatureDisplayID)=="function" and pcall(SetPortraitTextureFromCreatureDisplayID,c.face,look)
         c.face:SetShown(drawn and true or false);c.initials:SetShown(not drawn);c.initials:SetText(initials(b.name))
@@ -1990,6 +2030,25 @@ function L.set(on)
     ForeverQOLDB.dungeonLog=on and true or nil
     L.update()
 end
+-- A fight at the place of a boss whose death is not reported: the arrow goes on after it.
+function T.atSilent()
+    local b,f=T.target(),T.lastFix
+    local stop=b and b.silent and guide and guide.path[#guide.path]
+    if stop and f and (stop.x-f.x)^2+(stop.y-f.y)^2<625 and math.abs(stop.z-f.z)<12 then return b end
+end
+function T.pass(b)
+    T.passed=T.passed or {}
+    if T.manual==b then
+        -- Whoever went straight to him does not go back for the ones before.
+        local order,at=T.order(ns.RouteBook.here()),0
+        for i,o in ipairs(order) do if o==b then at=i end end
+        for i=1,at do T.passed[order[i].key]=true end
+        T.manual,T.ledge=nil,nil
+    end
+    T.passed[b.key]=true
+    T.dirty,T.replan=true,true
+    remember()
+end
 local events=CreateFrame("Frame")
 for _,e in ipairs({"PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","ENCOUNTER_START","ENCOUNTER_END","BOSS_KILL",
     "PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","PLAYER_TARGET_CHANGED","QUEST_LOG_UPDATE"}) do events:RegisterEvent(e) end
@@ -2013,7 +2072,18 @@ local function spot(unit)
     if not id then return end
     local who,guid=text(read(UnitName,unit)),text(read(UnitGUID,unit))
     local npc=guid and tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "")
-    if not who and not npc then return end
+    if not who and not npc then
+        if not T.isRare(unit) or read(UnitIsDead,unit)~=false then return end
+        local b,now=T.whichRare(id),GetTime()
+        local key=b and b.key or "a rare"
+        if seen[key] and (b or now-seen[key]<180) then return end
+        seen[key]=b and true or now
+        local what=(b and b.name or "A rare").." is up!"
+        P.say(what,.4,1,.5)
+        print("FQ Routes - "..what)
+        if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound,SOUNDKIT.RAID_WARNING) end
+        return
+    end
     for _,b in ipairs(T.list(id) or {}) do
         if npc and who and not b.npc and norm(who)==norm(b.name) then face(id,b,npc) end
         if b.optional and b.optional~="aside" and not seen[b.key] and (npc and npc==b.npc or who and norm(who)==norm(b.name)) then
@@ -2052,8 +2122,13 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
         if P.moving then P.moving=nil;frame:StopMovingOrSizing() end
         P.preview(false);ns.RouteArrow.preview(false)
         if ask then ask:Hide() end
+        T.fight={at=GetTime(),boss=T.atSilent()}
         return
     elseif event=="PLAYER_REGEN_ENABLED" then
+        local was=T.fight
+        T.fight=nil
+        local b=T.atSilent() or was and was.boss
+        if b and was and b==T.target() and GetTime()-was.at>=10 and read(UnitIsDeadOrGhost,"player")==false then T.pass(b) end
         if ask and ask.open then ask:Show() end
         if not P.due then return end
         local hide,show=P.hideDue,P.showDue
