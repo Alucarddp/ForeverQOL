@@ -554,6 +554,11 @@ local function openPages(saved)
             step()
         end
         setmetatable(root.items,{__index=lookup})
+        -- Items from saved pages keep their place in these lists every session.
+        D.paged={}
+        for location,levels in pairs(D.indexes.location) do
+            for required,list in pairs(levels) do D.paged[location.."/"..required]=#list end
+        end
     else
         -- A client/locale change must pass through the normal build checks.
         for _,page in ipairs(saved.pages) do
@@ -1490,6 +1495,7 @@ function D.reset(kind)
         pages,owners,queued,named={},{},{},{}
         deferred,resume={},false
         D.openPages=0
+        D.paged=nil
         D.records=db.items
         for key in pairs(D.indexes) do D.indexes[key]={} end
         D.count,D.pending,D.unique,D.partial=0,0,0,0

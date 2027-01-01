@@ -135,3 +135,97 @@ ForeverQOLScoring.equipmentCodec={
     encode=encode, decode=decode, chunks=chunks, metadata=metadata,
     compress=compress, squeeze=squeeze, packed=packed,
 }
+
+-- What a character already knows about the library, so a reload does not start the
+-- upgrade scan all over. Two bits per item, three items per character of text:
+-- 0 not known, 1 no upgrade, 2 an upgrade below the minimum, 3 cannot be worn.
+-- Raise this number when item scores change. Every saved answer then counts as unknown.
+local SCORING=1
+local signs="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+-"
+local values={}
+for i=1,64 do values[signs:byte(i)]=i-1 end
+local function mix(sum,key)
+    local a,b,c,d=key:byte(6,9)
+    return (sum*33+#key*7+(a or 0)+(b or 0)*3+(c or 0)*5+(d or 0)*11+(key:byte(-1) or 0)*13)%4294967296
+end
+local memory={DAYS=14,KEEP=4}
+ForeverQOLScoring.equipmentCodec.memory=memory
+-- rest() is called now and then, so that a long list never holds up a frame.
+function memory.write(list,n,state,rest)
+    local out,sum,known={},0,0
+    for i=1,n,3 do
+        local v,place=0,1
+        for k=i,math.min(i+2,n) do
+            local s=state(list[k])
+            if s~=0 then known=known+1 end
+            v,place=v+s*place,place*4
+            sum=mix(sum,list[k])
+        end
+        out[#out+1]=signs:sub(v+1,v+1)
+        if rest and i%192==1 then rest() end
+    end
+    return known>0 and {n=n,sum=sum,data=table.concat(out)} or nil
+end
+-- Hands every known answer to take(). False when the list is not the one it was
+-- written for: then nothing is taken.
+function memory.read(saved,list,take,rest)
+    local n=type(saved)=="table" and saved.n
+    if type(n)~="number" or type(saved.data)~="string" or n<1 or n>#list or #saved.data~=math.ceil(n/3) then return false end
+    local sum=0
+    for i=1,n do
+        sum=mix(sum,list[i])
+        if rest and i%256==0 then rest() end
+    end
+    if sum~=saved.sum then return false end
+    for i=1,n,3 do
+        local v=values[saved.data:byte((i+2)/3)]
+        if not v then return false end
+        for k=i,math.min(i+2,n) do
+            local s=v%4
+            v=(v-s)/4
+            if s~=0 then take(list[k],s) end
+        end
+        if rest and i%192==1 then rest() end
+    end
+    return true
+end
+-- The saved answers for one character with these weights and this gear.
+function memory.open(key,make)
+    local guid=UnitGUID("player")
+    if type(guid)~="string" or issecretvalue and issecretvalue(guid) then return end
+    key=SCORING.."|"..key
+    if type(ForeverQOLDB.upgradeMemory)~="table" then
+        if not make then return end
+        ForeverQOLDB.upgradeMemory={}
+    end
+    local all=ForeverQOLDB.upgradeMemory
+    local mine=all[guid]
+    if type(mine)~="table" then
+        if not make then return end
+        mine={}; all[guid]=mine
+    end
+    local now=time()
+    for i=#mine,1,-1 do
+        local m=mine[i]
+        if type(m)~="table" or type(m.slots)~="table" or type(m.used)~="number" or now-m.used>memory.DAYS*86400 then table.remove(mine,i) end
+    end
+    for _,m in ipairs(mine) do if m.key==key then m.used=now; return m end end
+    if not make then return end
+    table.sort(mine,function(a,b) return a.used>b.used end)
+    for i=#mine,memory.KEEP,-1 do table.remove(mine,i) end
+    local m={key=key,used=now,slots={}}
+    mine[#mine+1]=m
+    return m
+end
+-- Weapon and armour skills decide what can be worn. Learning one makes the
+-- "cannot be worn" answers unknown again. Nothing when the game does not tell.
+function memory.skills()
+    local get=C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID
+    if not get then return end
+    local out={}
+    for _,id in ipairs({43,44,45,46,54,55,136,160,172,173,176,226,228,229,473,293,413,414,433,118}) do
+        local ok,t=pcall(get,id)
+        if ok and not (issecretvalue and issecretvalue(t)) and type(t)=="table" and type(t.rank)=="number" and t.rank>0 then out[#out+1]=id end
+    end
+    if #out>0 then return table.concat(out,",") end
+end

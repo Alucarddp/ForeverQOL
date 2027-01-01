@@ -335,6 +335,61 @@ local function forget()
     clearView()
     scoreCache,context,lastGuide={},nil,nil
 end
+-- Answers from earlier sessions. In scoreCache false means no upgrade, a number
+-- means an upgrade of less than that many percent.
+local memory=G.equipmentCodec.memory
+memory.unfit,memory.doubt={},{}
+local function wornKey(k)
+    local parts={}
+    for slot=1,18 do if family(groupName(slot))==k then parts[#parts+1]=G.worn(slot) or "-" end end
+    return table.concat(parts,"/")
+end
+local function eachList(k,fn)
+    for location,levels in pairs(D.indexes.location) do
+        local slots=G.comparisonSlots(location)
+        if slots and family(groupName(slots[1]))==k then
+            for required,list in pairs(levels) do fn(location.."/"..required,list,required) end
+        end
+    end
+end
+function memory.recall(k,key,cache)
+    local m=D.paged and memory.open(key)
+    local saved=m and m.slots[k]
+    if type(saved)~="table" or saved.gear~=wornKey(k) or type(saved.lists)~="table" or type(saved.low)~="number" then return end
+    local skills=memory.skills()
+    local canTell=skills and skills==saved.skills
+    eachList(k,function(name,list)
+        if saved.lists[name] then
+            memory.read(saved.lists[name],list,function(id,s)
+                if cache[id]~=nil then return end
+                if s==1 then cache[id]=false
+                elseif s==2 then cache[id]=saved.low
+                elseif canTell then cache[id]=false; memory.unfit[id]=true end
+            end,coroutine.yield)
+        end
+    end)
+end
+function memory.keep(k,key,cache,minimum)
+    if not D.paged then return end
+    local level,lists,some=UnitLevel("player"),{},false
+    local function state(id)
+        local v=cache[id]
+        if v==nil then return 0 end
+        if v==false then return memory.unfit[id] and 3 or memory.doubt[id] and 0 or 1 end
+        if type(v)=="number" then return v<=minimum and 2 or 0 end
+        return v.percent and v.percent+1e-8<minimum and 2 or 0
+    end
+    local gear=wornKey(k)
+    eachList(k,function(name,list,required)
+        local n=D.paged[name]
+        if n and n<=#list and required<=level then
+            lists[name]=memory.write(list,n,state,coroutine.yield)
+            some=some or lists[name]~=nil
+        end
+    end)
+    local m=some and memory.open(key,true)
+    if m then m.slots[k]={gear=gear,skills=memory.skills(),low=minimum,lists=lists} end
+end
 local function comparisonKey()
     local parts={G.title() or "",UnitGUID("player") or "",UnitLevel("player"),G.holyLightInterval() or 0,
         G.comparisonSlots("INVTYPE_WEAPONOFFHAND") and 1 or 0}
@@ -671,7 +726,7 @@ local function rank(retry)
         local locations={}
         local unresolved,checked=0,0
         local guid=UnitGUID("player")
-        local function evaluate(r)
+        local function evaluate(r,id)
             local slots=locations[r.slot]
             if not slots then slots=G.comparisonSlots(r.slot); locations[r.slot]=slots end
             if not slots or twoOnly and (slots[1]==16 or slots[1]==17) and r.slot~="INVTYPE_2HWEAPON" then return false end
@@ -683,9 +738,10 @@ local function rank(retry)
             if guide then guideRank,spec=G.preRaidRank(r.link) end
             if not guid or guid~=r.wearer then
                 if not C_Item.GetItemInfo(r.link) then D.request(r.id); return end
-                if not C_Item.IsEquippableItem(r.link) then return false end
+                -- Both can change without a change of level or gear.
+                if not C_Item.IsEquippableItem(r.link) then memory.unfit[id]=true; return false end
                 local allowed=G.checkRequirements(r.link)
-                if not allowed then return allowed end
+                if not allowed then memory.doubt[id]=true; return allowed end
             end
             entry.guideRank,entry.guideSpec,entry.link,entry.record=guideRank,spec,r.link,r
             return entry
@@ -710,13 +766,20 @@ local function rank(retry)
                     affected[name]=incomplete[name]
                 end
             end
-            local cache=scoreCache[job.names[1]] or {}
-            scoreCache[job.names[1]]=cache
+            local cache=scoreCache[job.names[1]]
+            if not cache then
+                cache={}
+                -- Filled completely before use. An interrupted pass starts over.
+                if not job.patch and not job.resort then memory.recall(job.names[1],key,cache) end
+                scoreCache[job.names[1]]=cache
+            end
             local cost=0
             for _,slice in ipairs(job.slices) do
                 for i=1,slice.n do
                     local id=slice.list[i]
                     local entry=cache[id]
+                    -- A smaller minimum than before needs a real answer.
+                    if type(entry)=="number" then if entry<=minimumGain then entry=false else entry=nil end end
                     if job.patch then
                         for _,name in ipairs(job.names) do
                             local missing=affected[name]
@@ -750,8 +813,9 @@ local function rank(retry)
                         if not qualifies then progress.skipped=progress.skipped+1 end
                         if qualifies and entry==nil then
                             progress.scored=progress.scored+1
+                            job.scored=true
                             cost=cost+3
-                            entry=evaluate(r)
+                            entry=evaluate(r,id)
                             cache[id]=entry
                             if entry==nil then
                                 unresolved=unresolved+1
@@ -900,6 +964,7 @@ local function rank(retry)
                 render(k)
                 report()
                 D.measure("ui",t)
+                if job.scored and not job.patch and scoreCache[k] then memory.keep(k,key,scoreCache[k],minimumGain) end
             end
             if next(tasks) then coroutine.yield() end
         end
@@ -974,7 +1039,10 @@ local function canMatter(name,k)
     local cache=scoreCache[family(name)]
     if not cache then return true end
     local ids=D.indexes.id[k.itemID]
-    for _,id in ipairs(ids or {}) do if cache[id]~=false then return true end end
+    for _,id in ipairs(ids or {}) do
+        local known=cache[id]
+        if known~=false and not (type(known)=="number" and viewKey and known<=(G.shoppingFilters() or {percent=0}).percent) then return true end
+    end
     return not ids
 end
 -- Skip low-level gear that cannot matter for this slot. Unlisted upgrades are

@@ -1,3 +1,9 @@
+# 0.1.450 - Auction upgrades remembers
+
+- Auction upgrades remembers which gear is no upgrade for you, also after a /reload or logging out. The next scan only scores real candidates and items that are new to the library.
+- It starts over for a slot when you change the gear in it, and for all slots when your level, spec, stat weights or set bonuses change. The last four of these are kept per character, so switching between specs does not cost a full scan each time.
+- The first scan after this update is still a full one.
+
 # 0.1.449 - A calmer, tighter group list
 
 - A group that fills up, loses its open spot for you or is no longer listed turns grey with the reason for three seconds before it leaves the list.
