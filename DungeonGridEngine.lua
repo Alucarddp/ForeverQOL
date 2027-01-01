@@ -299,6 +299,9 @@ local function screenTick(now,st,taxi)
         -- The floor of the ready-made route saves a marker or two, and shows
         -- when a low ceiling has pushed the camera in.
         local G=ns.RouteGraph
+        if T.fall then
+            T.fall(trk,P.read(IsFalling)==true,now,G and G.floors and function(x,y) return G.floors(E.route,x,y) end,G and G.drops and G.drops(E.route))
+        end
         if G and G.floors and trk.on and now-(trk.floorAt or 0)>.25 then
             trk.floorAt=now
             local floors=G.floors(E.route,trk.x,trk.y)

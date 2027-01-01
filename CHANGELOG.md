@@ -1,3 +1,7 @@
+# 0.1.457 - Back on track after a long fall
+
+- After a long drop, such as the two in Blackmaw Hold, the arrow finds your position again within a few seconds. Before, it could stay on "Calibrating" for half a minute.
+
 # 0.1.456 - Blackmaw Hold
 
 - The arrow knows Blackmaw Hold: from the entrance to the Blackmaw Behemoth and Varrox Bleakhoof, for the Mark of Xavius from In Demand - Titan Relics. It jumps off the walkway into the lake, and through the hole behind the Behemoth into the pool.

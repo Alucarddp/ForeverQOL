@@ -216,6 +216,26 @@ function G.path(g,f,goals)
     for i=2,#out do length=length+dist(out[i-1],out[i]) end
     return out,length
 end
+-- The long drops of the ready-made route: the edge, and the height below it.
+local ledges={}
+function G.drops(id)
+    if ledges[id] then return ledges[id] end
+    local out={}
+    local function add(path)
+        for i=2,#(path or {}) do
+            local a,b=path[i-1],path[i]
+            if b.gap and a.z-b.z>12 then out[#out+1]={a.x,a.y,a.z,b.z} end
+        end
+    end
+    local made=ns.RoutePaths and ns.RoutePaths[id]
+    while made do
+        add(made);add(made.skip)
+        for _,link in ipairs(made.links) do add(link) end
+        made=made.more
+    end
+    ledges[id]=out
+    return out
+end
 -- Heights of the ready-made route near a place, for the position tracker.
 local grounds={}
 function G.floors(id,x,y)

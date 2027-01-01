@@ -318,7 +318,7 @@ function T.predict(s,now,speed,steer,zoom)
     s.dist=s.zoom*USUAL+(s.dist-s.zoom*USUAL)*k
     for i=1,N do m[8][i],m[i][8]=m[8][i]*k,m[i][8]*k end
     m[8][8]=m[8][8]+(s.zoom*SPREAD)^2*(1-k*k)+.01*dt
-    if s.level then
+    if s.level and not s.air then
         s.gone=(s.gone or 0)+(speed or 7)*dt
         if s.gone>40 then s.level=nil end
     end
@@ -335,6 +335,54 @@ function T.predict(s,now,speed,steer,zoom)
     end
 end
 
+-- How far down after t seconds in the air. Nobody falls faster than 60 yards a second.
+local DIVE,FAST=3.12,60.15
+local function depth(t) return t<DIVE and 9.645*t*t or 9.645*DIVE*DIVE+FAST*(t-DIVE) end
+-- A long way down takes the height along, so the markers still fit at the bottom.
+-- spots(x,y): heights known there. drops: the ledges of the route, each with where it ends.
+function T.fall(s,falling,now,spots,drops)
+    if not s.on then s.air=nil;return end
+    local m=s.P
+    if falling then
+        if not s.air then
+            s.air,s.sunk=now,0
+            s.edge={s.x,s.y,s.level or T.error(s)<T.ROUGH and s.z or nil}
+        end
+        local t=now-s.air
+        -- An ordinary jump lasts .8 seconds and lands where it began.
+        if t>.95 then
+            local d=depth(t)
+            s.z=s.z-(d-s.sunk)
+            m[3][3]=m[3][3]+.1*(d-s.sunk);m[1][1],m[2][2]=m[1][1]+.1*(d-s.sunk),m[2][2]+.1*(d-s.sunk)
+            s.sunk=d
+        end
+        return
+    end
+    if not s.air then return end
+    local t,edge=now-s.air,s.edge
+    s.air,s.edge=nil,nil
+    if t<=.95 or not edge or not edge[3] then return end
+    local d=depth(t)
+    local want,room=edge[3]-d+1,4+.1*d
+    local best,off
+    local function try(z)
+        local e=abs(z-want)
+        if e<=room and (not off or e<off) then best,off=z,e end
+    end
+    for _,f in ipairs(spots and spots(s.x,s.y) or {}) do try(f[1]) end
+    for _,p in ipairs(drops or {}) do
+        if (p[1]-edge[1])^2+(p[2]-edge[2])^2<625 and abs(p[3]-edge[3])<12 then try(p[4]) end
+    end
+    for j=1,N do if j~=3 then m[3][j],m[j][3]=0,0 end end
+    s.z,m[3][3]=best or want,best and 4 or (.5*room)^2
+    s.level,s.gone,s.ban=best,0,nil
+    -- Forwards, but nobody knows how far.
+    local wide=min(400,(2+2*t)^2)
+    m[1][1],m[2][2]=max(m[1][1],wide),max(m[2][2],wide)
+    s.turning,s.settle,s.reads=STILL,nil,{}
+    s.fallen=now
+    return best
+end
 -- The height of the floor, taken from the route walked before. floors(x,y)
 -- returns the heights known near a place, each with its distance.
 -- Floors lie above each other here, and the estimate itself may be a whole
@@ -342,14 +390,7 @@ end
 -- only bit by bit.
 function T.stand(s,floors,falling)
     if not s.on then return end
-    if falling then s.air=s.air or s.t;return end
-    if s.air then
-        -- An ordinary jump lasts .8 seconds and lands where it began. Longer
-        -- means a drop, with or without a jump first.
-        local t=s.t-s.air
-        s.air=nil
-        if t>.95 and s.level then s.level,s.gone=s.level-(9.65*t*t-4*t),4.5*t end
-    end
+    if falling or s.air then return end
     -- Markers that fit nowhere for a while: this is the wrong floor.
     if s.level and s.t-s.seenAt>5 and s.t-s.angleAt<.5 and not s.settle then s.level=nil end
     local m=s.P
@@ -594,6 +635,8 @@ function T.fix(s,now)
     if not s.on then return end
     local e=T.error(s)
     if now-s.angleAt>MAXAGE or e>LOST then T.lose(s);return end
+    -- In the air there is no ground to record.
+    if s.air and now-s.air>.95 then return nil,e end
     if e>T.GOOD or s.sure<SURE or now-s.angleAt>.8 then
         -- Too rough to record, yet good enough to point the way.
         if s.home and e<=T.ROUGH and now-s.angleAt<=.8 then return nil,e,{x=s.x,y=s.y,z=s.z,t=now,r=e,cameraYaw=s.yaw} end
