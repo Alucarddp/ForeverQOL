@@ -381,6 +381,7 @@ local function split(copy)
     trackClock(GetTime())
     visit = {}
     local run = start(old.name, old.map, old.difficulty, v.entered)
+    F.stats.move(old, run)
     run.copy = copy
     for _, key in ipairs(tallies) do
         run[key] = math.max(0, (old[key] or 0) - v[key])
@@ -447,6 +448,7 @@ function F.newRun()
     if not run then return false end
     if visit.run ~= run then
         trackClock(GetTime())
+        F.stats.cut(run)
         visit = snapshot(run, time(), time())
     end
     split()
@@ -1173,3 +1175,351 @@ for _, event in ipairs({"PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING
 end
 frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 frame:RegisterEvent("UNIT_SPELLCAST_SENT")
+
+-- What a run was made of: where the time went, the damage and the fights. The game
+-- hides most numbers during combat, so the damage meter is read after each fight.
+do
+    local S = {}
+    F.stats = S
+    local KEEP = 30
+    local part, fightAt, low, boss, seen, drinks
+    local elapsed, retry = 0, nil
+    local function get(fn, ...)
+        if type(fn) ~= "function" then return end
+        local ok, value = pcall(fn, ...)
+        if ok and public(value) then return value end
+    end
+    local function add(list, key, amount) list[key] = (list[key] or 0) + amount end
+
+    local function drinking()
+        if not drinks then
+            drinks = {}
+            for _, id in ipairs({430, 433}) do
+                local name = get(C_Spell and C_Spell.GetSpellName or GetSpellInfo, id)
+                if stringValue(name) then drinks[#drinks+1] = name end
+            end
+        end
+        for _, name in ipairs(drinks) do
+            if get(C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName, "player", name, "HELPFUL") then return true end
+        end
+    end
+    local function moving()
+        local yes = get(IsPlayerMoving)
+        if yes == nil then yes = get(GetUnitSpeed, "player"); yes = number(yes) and yes > 0 end
+        return yes == true
+    end
+    local function percent(now, most)
+        now, most = get(now, "player", 0), get(most, "player", 0)
+        return number(now) and number(most) and most > 0 and math.floor(100*now/most+.5) or nil
+    end
+    -- The lowest of the fight, where the game lets us see it.
+    local function sample(into)
+        if not into then return end
+        local mana = percent(UnitPower, UnitPowerMax)
+        local health, most = get(UnitHealth, "player"), get(UnitHealthMax, "player")
+        health = number(health) and number(most) and most > 0 and math.floor(100*health/most+.5) or nil
+        if mana then into.mana = math.min(into.mana or 100, mana) end
+        if health then into.health = math.min(into.health or 100, health) end
+    end
+
+    -- Totals of the built-in damage meter, by spell, and for damage taken by who did it.
+    local function meter(kind)
+        local api = C_DamageMeter
+        local what = Enum and Enum.DamageMeterType and Enum.DamageMeterType[kind]
+        local guid = get(UnitGUID, "player")
+        if not api or not what or not stringValue(guid) then return end
+        local all = Enum.DamageMeterSessionType and Enum.DamageMeterSessionType.Overall or 0
+        local data = get(api.GetCombatSessionSourceFromType, all, what, guid)
+        if type(data) ~= "table" or not public(data.combatSpells) or type(data.combatSpells) ~= "table" then return end
+        local out = {}
+        for _, spell in ipairs(data.combatSpells) do
+            if not public(spell) or type(spell) ~= "table" or not number(spell.totalAmount) or not number(spell.spellID) then return end
+            local key = spell.spellID
+            if kind == "DamageTaken" then
+                key = (stringValue(spell.creatureName) and spell.creatureName or "").."\t"..spell.spellID
+            end
+            add(out, key, spell.totalAmount)
+        end
+        return out
+    end
+    local function collect()
+        if not part or InCombatLockdown() then return end
+        for kind, field in pairs({DamageDone="done", DamageTaken="taken"}) do
+            local now = meter(kind)
+            if now then
+                local before = seen[kind]
+                if before then
+                    for key, total in pairs(now) do
+                        local more = total-(before[key] or 0)
+                        -- The meter was cleared in between.
+                        if more < 0 then more = total end
+                        if more > 0 then part[field] = part[field] or {}; add(part[field], key, more) end
+                    end
+                end
+                seen[kind] = now
+            end
+        end
+    end
+
+    local function outfit()
+        if not part then return end
+        local gear = {}
+        for slot = 1, 18 do
+            local link = slot ~= 4 and get(GetInventoryItemLink, "player", slot)
+            link = stringValue(link) and link:match("item:[%-%d:]+")
+            if link then gear[slot] = link end
+        end
+        if next(gear) then
+            local changed
+            for slot = 1, 18 do if part.gear and part.gear[slot] ~= gear[slot] then changed = true end end
+            if changed then part.swaps = (part.swaps or 0)+1 end
+            part.gear = gear
+        end
+        local G = ForeverQOLScoring
+        if G and G.exportDetection then
+            local ok, spec, points = pcall(G.exportDetection)
+            if ok then
+                part.spec = stringValue(spec) and spec or part.spec
+                if type(points) == "table" and #points > 0 then part.points = table.concat(points, "/") end
+            end
+        end
+        local most = get(UnitHealthMax, "player")
+        if number(most) then part.health = most end
+        local ok, _, armor = pcall(UnitArmor, "player")
+        if ok and number(armor) then part.armor = armor end
+    end
+
+    local function begin(run)
+        part = {at=time(), fight=0, move=0, drink=0, still=0, dead=0, deaths=0, fights={}}
+        run.parts = run.parts or {}
+        run.parts[#run.parts+1] = part
+        seen, low, boss, fightAt = {}, nil, nil, InCombatLockdown() and GetTime() or nil
+        for i = KEEP+1, #profile.runs do profile.runs[i].parts = nil end
+    end
+    -- A new copy of the dungeon: what happened since the door belongs to the new run.
+    function S.move(old, run)
+        if part and old.parts and old.parts[#old.parts] == part then
+            table.remove(old.parts)
+            run.parts = {part}
+        end
+    end
+    function S.cut(run) if part then collect(); outfit(); begin(run); outfit(); collect() end end
+    function S.part() return part end
+
+    local clock2
+    local driver = CreateFrame("Frame")
+    driver:Hide()
+    driver:SetScript("OnUpdate", function(_, dt)
+        elapsed = elapsed+dt
+        if elapsed < .5 or not part then return end
+        elapsed = 0
+        local now = GetTime()
+        local passed = math.min(5, now-(clock2 or now))
+        clock2 = now
+        local fighting = InCombatLockdown()
+        local what = get(UnitIsDeadOrGhost, "player") == true and "dead" or fighting and "fight"
+            or drinking() and "drink" or moving() and "move" or "still"
+        part[what] = part[what]+passed
+        if fighting then
+            low = low or {}
+            sample(low); sample(boss)
+        elseif retry and now >= retry then retry = nil; collect() end
+    end)
+    driver:SetScript("OnEvent", function(_, event, ...)
+        if event == "PLAYER_ENTERING_WORLD" then
+            -- The gold log decides first which run this is.
+            C_Timer.After(0, function()
+                local run = F.activeRun()
+                if not run or not profile then part = nil; driver:Hide(); return end
+                clock2 = GetTime()
+                begin(run)
+                driver:Show()
+                for _, delay in ipairs({2, 6}) do
+                    C_Timer.After(delay, function() if F.activeRun() == run then outfit(); if not next(seen) then collect() end end end)
+                end
+            end)
+            return
+        elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
+            if part then collect(); part = nil; driver:Hide() end
+            return
+        end
+        local run = part and F.activeRun()
+        if not run then return end
+        if event == "PLAYER_REGEN_DISABLED" then
+            fightAt, low = GetTime(), {}
+            sample(low)
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            if fightAt then
+                local length = GetTime()-fightAt
+                if length >= 5 and #part.fights < 80 then
+                    part.fights[#part.fights+1] = {at=math.floor(math.max(0, run.seconds-length)), sec=math.floor(length+.5), mana=low and low.mana, health=low and low.health}
+                end
+            end
+            fightAt, low = nil, nil
+            -- The meter still hides its numbers for a moment.
+            retry = GetTime()+1
+        elseif event == "ENCOUNTER_START" then
+            local _, name = ...
+            boss = {name=stringValue(name) and name or nil, at=GetTime()}
+            sample(boss)
+        elseif event == "ENCOUNTER_END" then
+            local _, name, _, _, success = ...
+            if boss and boss.name and stringValue(name) and name == boss.name then
+                part.bosses = part.bosses or {}
+                part.bosses[#part.bosses+1] = {name=name, sec=math.floor(GetTime()-boss.at+.5), mana=boss.mana, health=boss.health,
+                    lost=not (public(success) and success == 1) or nil}
+            end
+            boss = nil
+        elseif event == "PLAYER_DEAD" then part.deaths = part.deaths+1
+        elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+            if not S.pending then
+                S.pending = true
+                C_Timer.After(1.5, function() S.pending = nil; outfit() end)
+            end
+        elseif event == "DAMAGE_METER_RESET" then seen = {DamageDone={}, DamageTaken={}} end
+    end)
+    for _, event in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_LOGOUT", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+        "ENCOUNTER_START", "ENCOUNTER_END", "PLAYER_DEAD", "PLAYER_EQUIPMENT_CHANGED", "DAMAGE_METER_RESET"}) do
+        pcall(driver.RegisterEvent, driver, event)
+    end
+
+    -- Words for the export ------------------------------------------------------
+    local function span(seconds) seconds = math.floor((seconds or 0)+.5); return ("%d:%02d"):format(math.floor(seconds/60), seconds%60) end
+    local function gold(copper) return ("%.2fg"):format(copper/10000) end
+    local function itemInfo(key)
+        local api = C_Item and C_Item.GetItemInfo or GetItemInfo
+        local ok, name, _, quality, _, _, _, _, _, _, _, price, _, _, bind = pcall(api, key)
+        if ok and stringValue(name) then return name, number(price) and price or 0, number(bind) and bind or nil, quality end
+    end
+    local function ranked(list, most, name)
+        local rows, total = {}, 0
+        for key, amount in pairs(list) do rows[#rows+1] = {key, amount}; total = total+amount end
+        if total <= 0 then return end
+        table.sort(rows, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return tostring(a[1]) < tostring(b[1]) end)
+        local out, rest = {}, 0
+        for i, row in ipairs(rows) do
+            if i <= most then out[#out+1] = ("%s %.0f%%"):format(name(row[1]), 100*row[2]/total) else rest = rest+row[2] end
+        end
+        if rest/total >= .005 then out[#out+1] = ("other %.0f%%"):format(100*rest/total) end
+        return total, table.concat(out, ", ")
+    end
+    local function spellName(id)
+        if id == 1 or id == 6603 then return "Melee" end
+        local name = get(C_Spell and C_Spell.GetSpellName or GetSpellInfo, id)
+        return stringValue(name) and name or "spell "..tostring(id)
+    end
+    -- Several visits make one run: back in after dying, or a /reload.
+    local function merged(run)
+        local m
+        for _, p in ipairs(type(run.parts) == "table" and run.parts or {}) do
+            m = m or {fight=0, move=0, drink=0, still=0, dead=0, deaths=0, swaps=0, done={}, taken={}, fights={}, bosses={}}
+            for _, key in ipairs({"fight", "move", "drink", "still", "dead", "deaths", "swaps"}) do m[key] = m[key]+(p[key] or 0) end
+            for _, key in ipairs({"done", "taken"}) do for k, v in pairs(p[key] or {}) do add(m[key], k, v) end end
+            for _, key in ipairs({"fights", "bosses"}) do for _, v in ipairs(p[key] or {}) do m[key][#m[key]+1] = v end end
+            for _, key in ipairs({"spec", "points", "gear", "health", "armor"}) do m[key] = p[key] or m[key] end
+        end
+        return m
+    end
+    local slotLabels = {"Head","Neck","Shoulder",nil,"Chest","Waist","Legs","Feet","Wrist","Hands","Ring 1","Ring 2","Trinket 1","Trinket 2","Back","Main hand","Off hand","Ranged"}
+    local function lows(row)
+        local parts = {}
+        if row.health then parts[#parts+1] = "lowest health "..row.health.."%" end
+        if row.mana then parts[#parts+1] = "lowest mana "..row.mana.."%" end
+        return #parts > 0 and " ("..table.concat(parts, ", ")..")" or ""
+    end
+    -- Coin, loot for the vendor and loot that is worth more at the auction house.
+    function S.gold(run)
+        local vendor, auction, unknown, best = 0, 0, 0, {}
+        for key in pairs(run.items or {}) do
+            local count = F.remaining(run, key)
+            local name, price, bind = itemInfo(key)
+            local id = tonumber(key:match("^item:(%d+)"))
+            if count > 0 then
+                if not name then unknown = unknown+count
+                else
+                    local offer = bind ~= 1 and bind ~= 4 and id and auctionPrice(id) or nil
+                    local value = offer and offer > price and offer or price
+                    if value == price then vendor = vendor+price*count else auction = auction+value*count end
+                    best[#best+1] = {name, value*count, count, value ~= price}
+                end
+            end
+        end
+        table.sort(best, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
+        return run.raw or 0, vendor, auction+F.madeValue(run), unknown, best
+    end
+    local function describe(run, index, shown)
+        local out = {}
+        local function line(s) out[#out+1] = s end
+        local m = merged(run)
+        line(("%d) %s, %s, %s. In and out %s%s."):format(index, run.name, date("%d %b %H:%M", run.entered), run.group and "in a group" or "solo", span(run.seconds),
+            run.cleared and ", final boss dead at "..span(run.clearSeconds) or ", left before the final boss"))
+        if m then
+            line(("   Spec: %s%s%s%s"):format(m.spec or "unknown", m.points and ", talents "..m.points or "", m.health and ", health "..m.health or "", m.armor and ", armor "..m.armor or ""))
+            local all = m.fight+m.move+m.drink+m.still+m.dead
+            if all > 0 then
+                line(("   Time: fighting %s (%.0f%%), moving %s, drinking or eating %s, standing or looting %s, dead %s%s"):format(span(m.fight), 100*m.fight/all, span(m.move), span(m.drink),
+                    span(m.still), span(m.dead), all < run.seconds*.9 and " (only "..span(all).." of the run was measured)" or "")..(m.deaths > 0 and "; died "..m.deaths.."x" or ""))
+            end
+        end
+        local kills = {}
+        for _, kill in pairs(run.bosses or {}) do kills[#kills+1] = kill end
+        table.sort(kills, function(a, b) return (a.seconds or 0) < (b.seconds or 0) end)
+        for i, kill in ipairs(kills) do kills[i] = kill.name.." "..span(kill.seconds) end
+        line("   Boss kills, time since entering: "..(#kills > 0 and table.concat(kills, ", ") or "none"))
+        if m then
+            local rows = {}
+            for _, row in ipairs(m.bosses) do rows[#rows+1] = row.name.." "..span(row.sec)..(row.lost and " lost" or "")..lows(row) end
+            if #rows > 0 then line("   Boss fights, length: "..table.concat(rows, ", ")) end
+            rows = {}
+            local long = {}
+            for _, row in ipairs(m.fights) do long[#long+1] = row end
+            table.sort(long, function(a, b) return a.sec > b.sec end)
+            for i = 1, math.min(6, #long) do rows[i] = span(long[i].sec).." at "..span(long[i].at)..lows(long[i]) end
+            if #rows > 0 then line(("   Time in combat came in %d fights. Longest: %s"):format(#m.fights, table.concat(rows, ", "))) end
+            local total, text = ranked(m.done, 10, spellName)
+            if total then line(("   Damage done %d: %s"):format(total, text)) end
+            local by = {}
+            for key, amount in pairs(m.taken) do
+                local who, id = key:match("^(.-)\t(%-?%d+)$")
+                add(by, who ~= "" and who or spellName(tonumber(id)), amount)
+            end
+            total, text = ranked(by, 10, function(name) return name end)
+            if total then line(("   Damage taken %d: %s"):format(total, text)) end
+        end
+        local coin, vendor, auction, unknown, best = S.gold(run)
+        line(("   Gold %s: coin %s, vendor loot %s, auction house loot %s%s%s"):format(gold(coin+vendor+auction), gold(coin), gold(vendor), gold(auction),
+            Auctionator and " (Auctionator prices less 5%)" or " (no auction prices, Auctionator is not running)", unknown > 0 and ", "..unknown.." items without a price yet" or ""))
+        local top = {}
+        for i = 1, math.min(6, #best) do if best[i][2] >= 1000 then top[#top+1] = best[i][1]..(best[i][3] > 1 and " x"..best[i][3] or "").." "..gold(best[i][2])..(best[i][4] and " AH" or "") end end
+        if #top > 0 then line("   Best loot: "..table.concat(top, ", ")) end
+        if (run.repairs or 0) > 0 then line("   Repairs: "..gold(run.repairs)) end
+        if m and m.gear then
+            local rows = {}
+            for slot = 1, 18 do
+                local key = m.gear[slot]
+                if slotLabels[slot] and (not shown.gear or shown.gear[slot] ~= key) then
+                    rows[#rows+1] = slotLabels[slot].." "..(key and (itemInfo(key) or key) or "empty")
+                end
+            end
+            if not shown.gear then line("   Gear: "..table.concat(rows, "; "))
+            elseif #rows == 0 then line("   Gear: same as run "..shown.index)
+            else line("   Gear: same as run "..shown.index.." except "..table.concat(rows, "; ")) end
+            if m.swaps > 0 then line("   Gear was changed "..m.swaps.."x during the run; this is the last state.") end
+            if not shown.gear then shown.gear, shown.index = m.gear, index end
+        else line("   Time split, damage and gear were not recorded for this run.") end
+        return table.concat(out, "\n")
+    end
+    -- The latest runs of this character as text, newest first.
+    function S.report(count, pause)
+        local out, shown = {}, {}
+        if part then collect(); outfit() end
+        for _, run in ipairs(profile and profile.runs or {}) do
+            if #out >= count then break end
+            if (run.seconds or 0) >= 180 or next(run.bosses or {}) then
+                out[#out+1] = describe(run, #out+1, shown)
+                if pause then pause() end
+            end
+        end
+        return out
+    end
+end

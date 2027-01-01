@@ -1,3 +1,11 @@
+# 0.1.466 - Dungeon runs in the export
+
+- New export "Dungeon runs for ChatGPT / Claude": your last 10 runs with boss kill times, gold split into coin, vendor and auction house, and gear. From now on also where the time went, damage by ability, damage taken by enemy, and the length and lowest mana of each boss fight. The gear export shows the last three runs too.
+- Write down your goal on the export page, such as "solo Zul'Farrak gold". It goes on top of the export.
+- The gear export lists everything you own, also rated for your other specs and as Farming Tank.
+- Defense in the export says up to which enemy level you are safe from critical hits.
+- Fixed: melee and spell hit in the export left out the hit on your gear.
+
 # 0.1.465 - A softer jump in Zul'Farrak
 
 - After Chief Ukorz the arrow leads to another side of the platform. Jumping there cost 6% of the health instead of 28%.

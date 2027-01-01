@@ -139,8 +139,14 @@ local function statistics()
         s.defenseWeightBelowGoal=G.weight("defense")+extra
     end
     for name,fn in pairs({bonusHealing="GetSpellBonusHealing",meleeCritPercent="GetCritChance",hastePercent="GetHaste",meleeHitModifier="GetHitModifier",spellHitModifier="GetSpellHitModifier",dodgePercent="GetDodgeChance",parryPercent="GetParryChance",blockPercent="GetBlockChance",blockValue="GetShieldBlock"}) do s[name]=known(safe(_G[fn])) end
-    s.meleeHit=known(s.meleeHitModifier)
-    s.spellHit=known(s.spellHitModifier)
+    -- The modifier holds talents and buffs only. The character sheet adds the rating from gear.
+    local function hit(modifier,rating)
+        local gear=safe(GetCombatRatingBonus,rating)
+        if type(modifier)~="number" then return type(gear)=="number" and gear or NA end
+        return modifier+(type(gear)=="number" and gear or 0)
+    end
+    s.meleeHit=hit(s.meleeHitModifier,6)
+    s.spellHit=hit(s.spellHitModifier,8)
     s.movementYardsPerSecond=known(safe(GetUnitSpeed,"player"))
     return s
 end
@@ -521,6 +527,11 @@ local function number(v,digits)
     local s=("%."..(digits or 0).."f"):format(v)
     return digits and (s:gsub("%.?0+$","")) or s
 end
+local function exportGoal()
+    local goals=ForeverQOLDB.exportGoals
+    local goal=type(goals)=="table" and goals[safe(UnitGUID,"player") or ""]
+    return type(goal)=="string" and goal:find("%S") and goal:gsub("^%s+",""):gsub("[%s%.]+$","") or nil
+end
 local function handout(r,pause)
     local c,s=r.character,quickStats(r.statistics)
     local out={}
@@ -532,12 +543,15 @@ local function handout(r,pause)
     end
     local _,_,role=G.title()
     local pts=type(c.talentPointsByTree)=="table" and table.concat(c.talentPointsByTree,"/") or NA
-    add("I play World of Warcraft: Forever (level 60 Classic-style version, client "..tostring(r.metadata.clientVersion)..") and want to upgrade my gear.")
+    local goal=exportGoal()
+    add("I play World of Warcraft: Forever (level 60 Classic-style version, client "..tostring(r.metadata.clientVersion)..")"..(goal and "." or " and want to upgrade my gear."))
+    if goal then add("MY GOAL: "..goal..". Judge everything below by that, not by raiding.") end
     add("Please look at the character below and:")
     add("1. Name my weakest slots and why.")
     add("2. For each, suggest 2-3 realistic upgrades with where to get them (dungeon, quest, crafted, reputation, auction house).")
     add("3. Say if a swap would break a set bonus or cost me something important.")
     add("4. Check \"Other gear I own\" first. I may already have something better.")
+    if r.runs and #r.runs>0 then add("5. Look at my latest dungeon runs and say what costs me the most time or gold.") end
     add("Items and drops in Forever can differ from Classic, so go by the item text here, look things up if you can, and tell me when you are not sure.")
     add("")
     add("== CHARACTER ==")
@@ -567,10 +581,14 @@ local function handout(r,pause)
     row("Pools",{{"health",number(s.maxHealth)},{"mana",number(s.maxMana)},{"armor",number(s.effectiveArmor)}})
     row("Attributes",{{"strength",number(s.Strength)},{"agility",number(s.Agility)},{"stamina",number(s.Stamina)},{"intellect",number(s.Intellect)},{"spirit",number(s.Spirit)}})
     local defense=number(s.defense)
-    if defense and s.defenseGoal then
-        defense=defense..(" (needs %d so level 63 bosses cannot crit me, 435 for level 62 dungeon bosses)"):format(s.defenseGoal)
+    if defense then
+        -- Five points per enemy level; 440 is the one for level 63.
+        local shift=440-(s.defenseGoal or 440)
+        local function needs(level) return level*5+125-shift end
+        defense=defense..(" (enemies up to level %d cannot crit me; needed: %d for level 50, %d for level 55, %d for level 60, %d for level 62, %d for level 63 raid bosses)"):format(
+            math.floor((s.defense+shift-125)/5),needs(50),needs(55),needs(60),needs(62),needs(63))
     end
-    row("Defense",{{"skill",role=="Tank" and defense or nil},{"dodge",number(s.dodgePercent,1),"%"},{"parry",number(s.parryPercent,1),"%"},{"block",number(s.blockPercent,1),"%"},{"block value",number(s.blockValue)}})
+    row("Defense",{{"skill",defense},{"dodge",number(s.dodgePercent,1),"%"},{"parry",number(s.parryPercent,1),"%"},{"block",number(s.blockPercent,1),"%"},{"block value",number(s.blockValue)}})
     row("Offense",{{"attack power",number(s.attackPower)},{"melee hit",number(s.meleeHit,1),"%"},{"melee crit",number(s.meleeCritPercent,1),"%"},
         {"spell damage",number(s.spellDamage)},{"healing",number(s.bonusHealing)},{"spell hit",number(s.spellHit,1),"%"},{"spell crit",number(s.spellCritPercent,1),"%"},
         {"mana per 5 sec while casting",number(type(s.manaRegen)=="table" and s.manaRegen.castingPerFiveSeconds,1)}})
@@ -611,6 +629,12 @@ local function handout(r,pause)
     end
     local bag=r.inventory
     local spare={}
+    -- Rated for the other jobs of this class too: a tank rating says little about a farming set.
+    local profiles={}
+    local current=safe(G.title)
+    for _,p in ipairs(safe(G.choices) or {}) do
+        if p[1]~=0 and not (type(current)=="string" and current:sub(1,#p[2]+1)==p[2].." ") and p[2]~="Holy" then profiles[#profiles+1]=p end
+    end
     for _,source in ipairs({{bag.bags,"bags"},{bag.bank,"bank"}}) do
         for _,v in ipairs(type(source[1])=="table" and source[1] or {}) do
             pause()
@@ -618,7 +642,12 @@ local function handout(r,pause)
             if type(v.itemLink)=="string" and type(loc)=="string" and G.comparisonSlots(loc) and type(v.quality)=="number" and v.quality>=2
                 and safe(C_Item.IsEquippableItem,v.itemLink)~=false and safe(G.checkRequirements,v.itemLink)~=false then
                 local gain=safe(G.asWorn,G.shoppingGain,v.itemLink,1)
-                spare[#spare+1]={v=v,from=source[2]=="bank" and v.slot or source[2],gain=type(gain)=="table" and gain.gain or -math.huge,percent=type(gain)=="table" and gain.percent}
+                local others={}
+                for _,p in ipairs(profiles) do
+                    local other=safe(G.asProfile,p[1],G.shoppingGain,v.itemLink,1)
+                    if type(other)=="table" and other.gain>0 and other.percent and other.percent>=.5 then others[#others+1]=("+%.0f%% as %s"):format(other.percent,p[2]) end
+                end
+                spare[#spare+1]={others=others,v=v,from=source[2]=="bank" and v.slot or source[2],gain=type(gain)=="table" and gain.gain or -math.huge,percent=type(gain)=="table" and gain.percent}
             end
         end
     end
@@ -627,15 +656,17 @@ local function handout(r,pause)
         or "bags, and the bank as seen "..tostring(bag.bankSeen))..") ==")
     table.sort(spare,function(a,b) if a.gain~=b.gain then return a.gain>b.gain end return tostring(a.v.name)<tostring(b.v.name) end)
     if #spare==0 then add("None") end
-    local most=40
-    for i=1,math.min(most,#spare) do
+    for i=1,#spare do
         pause()
         local e=spare[i]; local v=e.v
         local text,_,set=itemText(v)
         add(("- %s [item %s, level %s, %s]%s%s%s"):format(tostring(v.name),tostring(v.itemID),tostring(v.itemLevel),e.from,set and " (set: "..set..")" or "",": "..text,
-            e.gain>0 and e.percent and (" -> my addon rates it +%.0f%% for its slot"):format(e.percent) or ""))
+            (function()
+                local rated=e.others
+                if e.gain>0 and e.percent then table.insert(rated,1,("+%.0f%% as %s"):format(e.percent,current or "my spec")) end
+                return #rated>0 and " -> my addon rates it "..table.concat(rated,", ") or ""
+            end)()))
     end
-    if #spare>most then add(("(%d lower rated items left out)"):format(#spare-most)) end
     local weights={}
     for _,choice in ipairs(G.statChoices()) do
         local n=r.scoring.weights[choice[1]]
@@ -645,6 +676,22 @@ local function handout(r,pause)
     add("== HOW MY ADDON VALUES STATS (points per 1, a rough guide, not a rule) ==")
     add(table.concat(weights,", "))
     if s.defenseWeightBelowGoal then add(("Defense counts %s until %d."):format(number(s.defenseWeightBelowGoal,2),s.defenseGoal)) end
+    if r.runs and #r.runs>0 then
+        add("")
+        add("== MY LATEST DUNGEON RUNS ==")
+        for _,run in ipairs(r.runs) do add(run) end
+    end
+    return table.concat(out,"\n")
+end
+-- Only the runs, for a chat that already knows the character.
+local function runSheet(r)
+    local out={"My dungeon runs in World of Warcraft: Forever, exported "..tostring(r.metadata.timestamp).." with Forever QOL "..tostring(r.metadata.addonVersion).."."}
+    local goal=exportGoal()
+    if goal then out[#out+1]="MY GOAL: "..goal.."." end
+    out[#out+1]="Times are minutes:seconds. Gold is per run. Addons cannot count trash kills, and health only shows where the game lets an addon read it."
+    out[#out+1]=""
+    for _,run in ipairs(r.runs or {}) do out[#out+1]=run end
+    if #(r.runs or {})==0 then out[#out+1]="No dungeon runs recorded yet." end
     return table.concat(out,"\n")
 end
 
@@ -788,7 +835,12 @@ local function generate(selected,format,pause,mode)
         local k=v[1]
         m.availability[k]=not selected[k] and "excluded" or result[k]==NA and NA or "collected; see individual fields"
     end
-    if mode=="chat" then return handout(result,pause),m.timestamp end
+    if mode=="chat" or mode=="runs" then
+        local stats=ForeverQOLFarming and ForeverQOLFarming.stats
+        result.runs=stats and stats.report(mode=="runs" and 10 or 3,pause) or {}
+        if mode=="runs" then return runSheet(result),m.timestamp end
+        return handout(result,pause),m.timestamp
+    end
     if mode=="quick" then return dense(quick(result),pause),m.timestamp end
     if mode=="summary" then
         local report=analysis(result,pause)
@@ -820,13 +872,13 @@ function ForeverQOLBuildExportPage(page,card,text,action,selector)
         details:SetText(c.name..(c.realm and c.realm~="" and (" - "..c.realm) or "").."    Level "..c.level.." "..c.race.." "..c.class.."\nDetected: "..c.detectedSpecialization.."    Talents: "..(type(pts)=="table" and table.concat(pts," / ") or NA).."    Scoring: "..c.scoringSpecialization.."\nMana: "..known(safe(UnitPowerMax,"player",0)).."    Bonus healing: "..known(safe(GetSpellBonusHealing)).."    "..stamp)
     end
     page.updates[#page.updates+1]=overviewText
-    local options=card(page.frame,"Export mode",-110,85)
-    local modes={{"chat","Gear help for ChatGPT / Claude"},{"quick","Character data (JSON)"},{"summary","Healing Performance Summary"},{"file","Full File Export"},{"legacy","Paginated export (original formats)"},{"diagnostic","Healing API diagnostics"}}
+    local options=card(page.frame,"Export mode",-110,120)
+    local modes={{"chat","Gear help for ChatGPT / Claude"},{"runs","Dungeon runs for ChatGPT / Claude"},{"quick","Character data (JSON)"},{"summary","Healing Performance Summary"},{"file","Full File Export"},{"legacy","Paginated export (original formats)"},{"diagnostic","Healing API diagnostics"}}
     local mode="chat"
     local switched
     local help=text(options,"",339,-39,415,"GameFontHighlightSmall")
     help:SetHeight(40); help:SetWordWrap(true); help:SetTextColor(.76,.86,.97)
-    local hints={chat="Generate, press Ctrl+C, then paste into ChatGPT or Claude.",diagnostic="After a pull, generate and copy this report of client events, readable values and API failures.",quick="Character, gear, allocated talents, buffs and weights for sharing.",
+    local hints={chat="Generate, press Ctrl+C, then paste into ChatGPT or Claude.",runs="Your last 10 runs: time, boss kills, damage, gold and gear of each.",diagnostic="After a pull, generate and copy this report of client events, readable values and API failures.",quick="Character, gear, allocated talents, buffs and weights for sharing.",
         summary="Mana lows, drinking, presets, healing coverage and what to test next.",
         file="Full JSON stays available after /reload. Copy each part in order to a .json file.",
         legacy="Full character and healing history. Copy parts in order with Ctrl+C."}
@@ -841,9 +893,27 @@ function ForeverQOLBuildExportPage(page,card,text,action,selector)
     selector(options,16,-44,307,function()
         for _,entry in ipairs(modes) do if entry[1]==mode then return mode,entry[2] end end
     end,function() return modes end,function(v) mode=v; if switched then switched() end end,page)
-    local panel=card(page.frame,"Export preview",-205,348)
+    -- What the character is for. Goes on top of the export, so the answer fits the job.
+    text(options,"My goal",16,-88,70,"GameFontHighlightSmall")
+    local goal=CreateFrame("EditBox",nil,options,"InputBoxTemplate")
+    goal:SetSize(440,24); goal:SetPoint("TOPLEFT",92,-82); goal:SetAutoFocus(false); goal:SetMaxLetters(160)
+    if ForeverQOLStyleInput then ForeverQOLStyleInput(goal) end
+    text(options,"Such as: solo Zul'Farrak gold",548,-88,206,"GameFontHighlightSmall"):SetTextColor(.76,.86,.97)
+    local function keepGoal()
+        local who=safe(UnitGUID,"player")
+        if not who then return end
+        ForeverQOLDB.exportGoals=type(ForeverQOLDB.exportGoals)=="table" and ForeverQOLDB.exportGoals or {}
+        local words=goal:GetText()
+        ForeverQOLDB.exportGoals[who]=words:find("%S") and words or nil
+    end
+    goal:SetScript("OnEnterPressed",goal.ClearFocus)
+    goal:SetScript("OnEscapePressed",goal.ClearFocus)
+    goal:SetScript("OnEditFocusLost",keepGoal)
+    goal:SetScript("OnTextChanged",function(_,typed) if typed then keepGoal() end end)
+    page.updates[#page.updates+1]=function() if not goal:HasFocus() then goal:SetText(exportGoal() or "") end end
+    local panel=card(page.frame,"Export preview",-240,313)
     local format=1
-    selector(panel,16,-43,210,function() return format,mode=="legacy" and formats[format][2] or mode=="chat" and "Plain text" or "AI-readable JSON" end,function() return formats end,function(v) format=v end,page,function() return mode=="legacy" end)
+    selector(panel,16,-43,210,function() return format,mode=="legacy" and formats[format][2] or (mode=="chat" or mode=="runs") and "Plain text" or "AI-readable JSON" end,function() return formats end,function(v) format=v end,page,function() return mode=="legacy" end)
     local status=text(panel,"Generate a snapshot to preview it here.",242,-50,512,"GameFontHighlightSmall")
     local inset=panel:CreateTexture(nil,"BACKGROUND",nil,2)
     inset:SetPoint("TOPLEFT",12,-81); inset:SetPoint("BOTTOMRIGHT",-12,53)
@@ -949,7 +1019,7 @@ function ForeverQOLBuildExportPage(page,card,text,action,selector)
             elseif coroutine.status(work)=="dead" then
                 local _,characters=value:gsub("[^\128-\191]","")
                 if advice then hints.summary=advice; if mode=="summary" then help:SetText(advice) end end
-                snapshot={value=value,when=when,characters=characters,pulls=pulls,chat=chosenMode=="chat" or nil,mode=chosenMode}
+                snapshot={value=value,when=when,characters=characters,pulls=pulls,chat=(chosenMode=="chat" or chosenMode=="runs") or nil,mode=chosenMode}
                 if chosenMode=="file" then
                     ForeverQOLFileExports=ForeverQOLFileExports or {}
                     ForeverQOLFileExports[key]=value
@@ -961,20 +1031,20 @@ function ForeverQOLBuildExportPage(page,card,text,action,selector)
         end
         step()
     end
-    action(panel,"Generate export",16,-306,168,start,page)
-    action(panel,"Select all, then Ctrl+C",192,-306,191,function()
+    action(panel,"Generate export",16,-271,168,start,page)
+    action(panel,"Select all, then Ctrl+C",192,-271,191,function()
         if fits() then
             if box:GetText()~=current then render() end
             selectAll()
         else start() end
     end,page)
-    turn[1]=action(panel,"Previous",391,-306,110,function()
+    turn[1]=action(panel,"Previous",391,-271,110,function()
         if index>1 then index=index-1; render() end
     end,page)
-    turn[2]=action(panel,"Next",509,-306,92,function()
+    turn[2]=action(panel,"Next",509,-271,92,function()
         if index<#starts then index=index+1; render() end
     end,page)
-    action(panel,"Clear export",609,-306,145,function()
+    action(panel,"Clear export",609,-271,145,function()
         generation=generation+1
         if archive[key] and archive[key].file and ForeverQOLFileExports then ForeverQOLFileExports[key]=nil end
         archive[key]=nil; snapshot=nil; paginate()
