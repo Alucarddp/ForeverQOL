@@ -454,8 +454,11 @@ local function savePages()
     -- Raw keys are additions since loading. Group by slot and recent price
     -- so shopping for one slot need not open historical or unrelated gear.
     local batches={}
+    -- New items by slot and level, in the order the next session will list them.
+    local order={}
     local function flush(batch)
         if #batch.keys==0 then return end
+        for _,k in ipairs(batch.keys) do bucket(order,k[3].."/"..k[4],k[1]) end
         out.pages[#out.pages+1]={index=encode(batch.keys),data=encode(batch.rows)}
         batch.rows,batch.keys={},{}
     end
@@ -477,7 +480,7 @@ local function savePages()
     end
     for _,batch in pairs(batches) do flush(batch) end
     if out.other then out.other=chunks(out.other) end
-    return out
+    return out,order
 end
 local function pageLookup(_,key)
     local page=owners[key]
@@ -887,9 +890,14 @@ local function handle(_,event)
     if event=="PLAYER_LOGOUT" then
         -- Keep the original save intact through interrupted loads and errors.
         if db and D.loaded then
-            local ok,result=false,nil
-            if native then ok,result=pcall(savePages) end
-            if ok then ForeverQOLDB.equipmentLibrary=result
+            local ok,result,order=false,nil,nil
+            if native then ok,result,order=pcall(savePages) end
+            if ok then
+                ForeverQOLDB.equipmentLibrary=result
+                if D.saved then
+                    local fine,problem=pcall(D.saved,order)
+                    if not fine then geterrorhandler()("Upgrade memory was not saved. "..tostring(problem)) end
+                end
             elseif #pages==0 then ForeverQOLDB.equipmentLibrary=codec.packLegacy(db)
             else geterrorhandler()("Equipment save failed. Previous library retained. "..tostring(result)) end
         end
@@ -997,6 +1005,8 @@ local function tick(self,dt)
     if name=="rank" or name=="load" then
         -- Local indexing and ranking yield aggressively on slow frames.
         local allowance=dt>.033 and .25 or dt>.022 and .65 or dt>.018 and 1.1 or 1.8
+        -- Ranking only runs while its window is open, so someone is waiting for it.
+        if name=="rank" and dt<=.022 then allowance=dt>.018 and 2 or 3.4 end
         if name=="load" and not D.loaded and dt<.025 then allowance=3.5 end
         budget=allowance*(P.mode=="Eco" and .45 or P.mode=="Fast" and 1.6 or 1)
     else

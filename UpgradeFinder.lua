@@ -277,6 +277,7 @@ local function render(changedFamily)
         tile.highlight:SetShown(tile.key==selected)
     end
     summary:SetText(("%d / %d slots"):format(matches,#tiles))
+    D.slotOpen=not groups[selected]
     -- Updating another tile must not reset a user's scroll or rebuild item details.
     if changedFamily and changedFamily~=selected and
         not (changedFamily=="Main hand" and selected=="Off hand") then return end
@@ -335,60 +336,118 @@ local function forget()
     clearView()
     scoreCache,context,lastGuide={},nil,nil
 end
--- Answers from earlier sessions. In scoreCache false means no upgrade, a number
--- means an upgrade of less than that many percent.
+-- What items are worth, from this session and earlier ones. In scoreCache false means
+-- no upgrade, a number means an upgrade of less than that many percent.
 local memory=G.equipmentCodec.memory
-memory.unfit,memory.doubt={},{}
-local function wornKey(k)
-    local parts={}
-    for slot=1,18 do if family(groupName(slot))==k then parts[#parts+1]=G.worn(slot) or "-" end end
-    return table.concat(parts,"/")
-end
+memory.lists={}
+local function listName(location,required) return location.."/"..required end
 local function eachList(k,fn)
     for location,levels in pairs(D.indexes.location) do
         local slots=G.comparisonSlots(location)
         if slots and family(groupName(slots[1]))==k then
-            for required,list in pairs(levels) do fn(location.."/"..required,list,required) end
+            for required,list in pairs(levels) do fn(listName(location,required),list,required) end
         end
     end
 end
-function memory.recall(k,key,cache)
-    local m=D.paged and memory.open(key)
-    local saved=m and m.slots[k]
-    if type(saved)~="table" or saved.gear~=wornKey(k) or type(saved.lists)~="table" or type(saved.low)~="number" then return end
+-- Another spec or other weights: other scores.
+function memory.prepare()
+    local key,weights=(G.title() or "").."|"..(G.activePreset() or ""),{}
+    for i,choice in ipairs(G.statChoices()) do weights[i]=G.weight(choice[1]) end
+    local all=key.."|"..table.concat(weights,",")
+    memory.usable=G.canBound()
+    if memory.now~=all or memory.records~=D.records then
+        memory.now,memory.key,memory.weights,memory.records=all,key,weights,D.records
+        memory.lists={}
+    end
+    -- A new weapon or armour skill: what could not be worn is open again.
     local skills=memory.skills()
-    local canTell=skills and skills==saved.skills
+    if memory.had~=skills then
+        for _,rec in pairs(memory.lists) do
+            rec.fits=false
+            for i,c in pairs(rec.new) do if c==1 then rec.new[i]=0 end end
+        end
+        memory.had=skills
+    end
+end
+-- One list of items with their scores. New ones stay in a table until they are saved.
+function memory.fetch(name,list)
+    local rec=memory.lists[name]
+    if rec and rec.list==list then return rec end
+    rec={list=list,n=0,new={},shift=0}
+    local most=D.paged and D.paged[name]
+    if most then
+        local exact,near,add=memory.open(memory.key,memory.weights)
+        for i,book in ipairs({exact or false,near or false}) do
+            local saved=book and book.lists[name]
+            if saved and not rec.data then
+                rec.data,rec.n=memory.read(saved,list,most,coroutine.yield)
+                rec.n=rec.n or 0
+                if i==2 then rec.shift,rec.changed=add,rec.data~=nil end
+                local skills=memory.skills()
+                rec.fits=skills~=nil and skills==saved.skills
+            end
+        end
+    end
+    memory.lists[name]=rec
+    return rec
+end
+function memory.get(rec,i)
+    local c=rec.new[i]
+    if c then return c end
+    if i>rec.n then return 0 end
+    c=memory.at(rec.data,i)
+    if c==1 then return rec.fits and 1 or 0 end
+    if c<3 or rec.shift==0 then return c end
+    c=c+rec.shift
+    return c>4095 and 2 or math.max(3,c)
+end
+local function store(name,rec,list,n,code,rest)
+    local saved=memory.write(list,n,code,rest)
+    local book=saved and memory.make(memory.key,memory.weights)
+    if not book then return end
+    saved.skills=memory.skills()
+    book.lists[name]=saved
+    rec.changed=nil
+end
+-- Save the lists of a slot that is done. Only saved items have a fixed place.
+function memory.keep(k)
+    if not D.paged then return end
     eachList(k,function(name,list)
-        if saved.lists[name] then
-            memory.read(saved.lists[name],list,function(id,s)
-                if cache[id]~=nil then return end
-                if s==1 then cache[id]=false
-                elseif s==2 then cache[id]=saved.low
-                elseif canTell then cache[id]=false; memory.unfit[id]=true end
-            end,coroutine.yield)
+        local rec,n=memory.lists[name],D.paged[name]
+        if rec and rec.changed and n and n<=#list then
+            store(name,rec,list,n,function(i) return memory.get(rec,i) end,coroutine.yield)
         end
     end)
 end
-function memory.keep(k,key,cache,minimum)
-    if not D.paged then return end
-    local level,lists,some=UnitLevel("player"),{},false
-    local function state(id)
-        local v=cache[id]
-        if v==nil then return 0 end
-        if v==false then return memory.unfit[id] and 3 or memory.doubt[id] and 0 or 1 end
-        if type(v)=="number" then return v<=minimum and 2 or 0 end
-        return v.percent and v.percent+1e-8<minimum and 2 or 0
-    end
-    local gear=wornKey(k)
-    eachList(k,function(name,list,required)
-        local n=D.paged[name]
-        if n and n<=#list and required<=level then
-            lists[name]=memory.write(list,n,state,coroutine.yield)
-            some=some or lists[name]~=nil
+-- Logging out or reloading: also keep a slot that was only half done, and gear that is
+-- new to the library. order: the new items as the next session will list them.
+D.saved=function(order)
+    if memory.records~=D.records then return end
+    for name,rec in pairs(memory.lists) do
+        if rec.changed or order[name] and next(rec.new) then
+            local n=D.paged and D.paged[name] or 0
+            local all,codes={},{}
+            for i=1,n do all[i],codes[i]=rec.list[i],memory.get(rec,i) end
+            if order[name] then
+                local known={}
+                for i=n+1,#rec.list do known[rec.list[i]]=rec.new[i] end
+                for _,id in ipairs(order[name]) do all[#all+1]=id; codes[#all]=known[id] or 0 end
+            end
+            store(name,rec,all,#all,function(i) return codes[i] end)
         end
-    end)
-    local m=some and memory.open(key,true)
-    if m then m.slots[k]={gear=gear,skills=memory.skills(),low=minimum,lists=lists} end
+    end
+    if memory.complete then memory.finished() end
+end
+function memory.finished()
+    memory.complete=true
+    local book=memory.now and memory.open(memory.key,memory.weights)
+    if book then book.done=true end
+end
+-- Codes up to the first number are no upgrade, up to the second one too small.
+function memory.limits(location,slots,worn,minimum)
+    local floor=memory.usable and G.slotFloor(slots,location,worn)
+    if not floor then return 0,0 end
+    return memory.limit(floor),floor>0 and memory.limit(floor*(1+minimum/100)) or 0
 end
 local function comparisonKey()
     local parts={G.title() or "",UnitGUID("player") or "",UnitLevel("player"),G.holyLightInterval() or 0,
@@ -406,6 +465,7 @@ local function comparisonKey()
     parts[#parts+1]=G.worn(17) or ""
     parts[#parts+1]=G.comparison() or ""
     parts[#parts+1]=G.gearState()
+    parts[#parts+1]=memory.skills() or ""
     for _,choice in ipairs(G.statChoices()) do parts[#parts+1]=G.weight(choice[1]) end
     return table.concat(parts,"|")
 end
@@ -414,7 +474,8 @@ local function visible()
 end
 local function report()
     if visible() then
-        status:SetText(D.rankError and "Ranking failed. /fquperror for details. Click a slot to retry." or D.status())
+        local text=D.scanProgress and D.scanProgress()
+        status:SetText(D.rankError and "Ranking failed. /fquperror for details. Click a slot to retry." or text or D.status())
     end
 end
 D.onStatus=report
@@ -568,6 +629,7 @@ local function rank(retry)
         D.rankError=nil
     end
     local key=comparisonKey()
+    memory.prepare()
     local gear,changed={},false
     for slot=1,18 do
         gear[slot]=G.worn(slot) or ""
@@ -668,7 +730,7 @@ local function rank(retry)
             if slots and family(groupName(slots[1]))==k then
                 for required,list in pairs(levels) do
                     if required<=level then
-                        job.slices[#job.slices+1]={list=list,n=#list}
+                        job.slices[#job.slices+1]={list=list,n=#list,location=location,slots=slots,name=listName(location,required)}
                         progress.total=progress.total+#list
                     end
                 end
@@ -726,27 +788,38 @@ local function rank(retry)
         local locations={}
         local unresolved,checked=0,0
         local guid=UnitGUID("player")
-        local function evaluate(r,id)
+        local function evaluate(r,id,rec,i,none,little)
             local slots=locations[r.slot]
             if not slots then slots=G.comparisonSlots(r.slot); locations[r.slot]=slots end
             if not slots or twoOnly and (slots[1]==16 or slots[1]==17) and r.slot~="INVTYPE_2HWEAPON" then return false end
+            local item=G.localEquipment(r,worn)
+            if rec then
+                local code=memory.code(G.itemBound(item,r,worn.weights))
+                rec.new[i],rec.changed=code,true
+                if code>=3 and code<=none then return false end
+                if code>=3 and code<=little then return minimumGain end
+            end
             -- Rank annotates upgrades without overriding the equipped comparison.
-            local entry,missing=G.shoppingGain(r.link,nil,G.localEquipment(r,worn),r.slot,worn,slots)
+            local entry,missing=G.shoppingGain(r.link,nil,item,r.slot,worn,slots)
             if missing then return end
             if not entry or entry.gain<=0 then return false end
             local guideRank,spec
             if guide then guideRank,spec=G.preRaidRank(r.link) end
             if not guid or guid~=r.wearer then
                 if not C_Item.GetItemInfo(r.link) then D.request(r.id); return end
-                -- Both can change without a change of level or gear.
-                if not C_Item.IsEquippableItem(r.link) then memory.unfit[id]=true; return false end
+                if not C_Item.IsEquippableItem(r.link) then
+                    if rec then rec.new[i]=1 end
+                    return false
+                end
                 local allowed=G.checkRequirements(r.link)
-                if not allowed then memory.doubt[id]=true; return allowed end
+                if not allowed then return allowed end
             end
             entry.guideRank,entry.guideSpec,entry.link,entry.record=guideRank,spec,r.link,r
             return entry
         end
         D.ranking=progress
+        progress.first=memory.isFirst()
+        memory.complete=nil
         local function work(job)
             local buckets,affected,prices={},{},{}
             if job.resort then
@@ -766,20 +839,24 @@ local function rank(retry)
                     affected[name]=incomplete[name]
                 end
             end
-            local cache=scoreCache[job.names[1]]
-            if not cache then
-                cache={}
-                -- Filled completely before use. An interrupted pass starts over.
-                if not job.patch and not job.resort then memory.recall(job.names[1],key,cache) end
-                scoreCache[job.names[1]]=cache
-            end
+            local cache=scoreCache[job.names[1]] or {}
+            scoreCache[job.names[1]]=cache
             local cost=0
             for _,slice in ipairs(job.slices) do
+                local rec=slice.name and memory.usable and memory.fetch(slice.name,slice.list)
+                local none,little=0,0
+                if rec then none,little=memory.limits(slice.location,slice.slots,worn,minimumGain) end
                 for i=1,slice.n do
                     local id=slice.list[i]
                     local entry=cache[id]
                     -- A smaller minimum than before needs a real answer.
                     if type(entry)=="number" then if entry<=minimumGain then entry=false else entry=nil end end
+                    if entry==nil and rec then
+                        -- Known to be worth no more than what you wear: done without opening it.
+                        local code=memory.get(rec,i)
+                        if code==1 or code>=3 and code<=none then entry=false; cache[id]=false
+                        elseif code>=3 and code<=little then entry=false; cache[id]=minimumGain end
+                    end
                     if job.patch then
                         for _,name in ipairs(job.names) do
                             local missing=affected[name]
@@ -813,10 +890,10 @@ local function rank(retry)
                         if not qualifies then progress.skipped=progress.skipped+1 end
                         if qualifies and entry==nil then
                             progress.scored=progress.scored+1
-                            job.scored=true
                             cost=cost+3
-                            entry=evaluate(r,id)
+                            entry=evaluate(r,id,rec,i,none,little)
                             cache[id]=entry
+                            if type(entry)=="number" then entry=false end
                             if entry==nil then
                                 unresolved=unresolved+1
                                 for _,slot in ipairs(G.comparisonSlots(r.slot) or {}) do
@@ -964,11 +1041,12 @@ local function rank(retry)
                 render(k)
                 report()
                 D.measure("ui",t)
-                if job.scored and not job.patch and scoreCache[k] then memory.keep(k,key,scoreCache[k],minimumGain) end
+                if not job.patch and not job.resort then memory.keep(k) end
             end
             if next(tasks) then coroutine.yield() end
         end
         queued,runningFilter,D.ranking=nil,nil,nil
+        memory.finished()
         report()
         D.stats.checked=checked
         D.resumePending()
@@ -1767,6 +1845,7 @@ local function build()
         window.divider:SetHeight(357+dy)
         window.bottomRule:SetWidth(730+dx)
         place(window.bottomRule,10,429+dy)
+        if D.placeScan then D.placeScan(730+dx,427+dy) end
         for i,tile in ipairs(tiles) do
             local n=math.floor((i-1)/2)
             local y=math.floor(n*dy/8)
@@ -1804,6 +1883,7 @@ local function build()
         place(help,397,433+dy)
         buildButton:SetWidth(68+dx)
     end
+    D.scanMeter(window,listView,label)
     window:SetScript("OnSizeChanged",layout)
     layout(window,window:GetWidth(),window:GetHeight())
     D.redraw=render

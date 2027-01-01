@@ -1,3 +1,12 @@
+# 0.1.451 - One big scan, then quick ones
+
+- Auction upgrades remembers what each item is worth for your spec, instead of what was no upgrade for the gear you wore. New gear no longer means scanning the slot again, and after a level it only adds the items you can now wear. Small changes to the stat weights are fine too.
+- A progress bar shows how far the scan is, with the time left, and explains the first scan to new players.
+- An interrupted scan carries on where it stopped, also after a /reload in the middle of a slot.
+- New players no longer need a second full scan after their first one.
+- The scan gets more time per frame while its window is open and the frame rate is fine, so the first one is quicker.
+- A Shockadin and negative stat weights still need a full scan, because there the worth of an item depends on the rest of your gear.
+
 # 0.1.450 - Auction upgrades remembers
 
 - Auction upgrades remembers which gear is no upgrade for you, also after a /reload or logging out. The next scan only scores real candidates and items that are new to the library.

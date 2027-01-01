@@ -913,6 +913,48 @@ function G.shoppingGain(link,guideRank,item,location,wornCache,slotsForItem)
     if incomplete then return nil,true,incomplete end
     return best
 end
+-- The most an item can be worth, whatever else you wear. Nothing when that cannot be
+-- said: set pieces, and effects or ratings the game did not explain.
+function G.itemBound(item,record,weights)
+    if item.set then return end
+    local raw=record.raw
+    if raw.trigger and not item.buff or raw.ratings and next(raw.ratings) and item.partial==true then return end
+    local active=item.blockActive
+    item.blockActive=true
+    local points=score(item,nil,weights)
+    item.blockActive=active
+    local goal,each=G.defenseGoal()
+    return points+(goal and (item.values.defense or 0)*each or 0)
+end
+-- The least an item has to beat in these slots. Nothing while your gear is unread.
+function G.slotFloor(slots,location,cache)
+    local least
+    local function worth(slot)
+        local link=inventory(cache,slot)
+        if not link then return 0 end
+        if not cache[link] then cache[link]=snapshot(link) end
+        local item=cache[link]
+        if not item then return end
+        if not cache[item] then cache[item]=score(item) end
+        return cache[item]
+    end
+    for _,slot in ipairs(slots) do
+        local points=worth(slot)
+        if points and location=="INVTYPE_2HWEAPON" then
+            local off=worth(17)
+            points=off and points+off
+        end
+        if not points then return end
+        least=math.min(least or points,points)
+    end
+    return least
+end
+-- Shockadin hit caps and negative weights make an item's worth depend on the rest.
+function G.canBound()
+    if G.shockadin() then return false end
+    for _,choice in ipairs(G.statChoices()) do if G.weight(choice[1])<0 then return false end end
+    return true
+end
 function G.exportItem(link)
     local item=snapshot(link)
     if item then return item.values,score(item),item.partial,item.effectNote,item.speed end

@@ -374,3 +374,77 @@ function ForeverQOLBuildUpgradePage(p,card,text,action,selector,switch,window)
     p.selectTab(1)
 end
 
+
+-- How far the scan is: a thin bar above the status line, and a card where the items
+-- of the chosen slot will come. New players wait minutes for their first scan.
+function D.scanMeter(window,listView,label)
+    local function meter(parent)
+        local bar=CreateFrame("StatusBar",nil,parent)
+        bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+        bar:SetMinMaxValues(0,1); bar:SetStatusBarColor(.22,.63,.91)
+        local bg=bar:CreateTexture(nil,"BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(.035,.062,.10,1)
+        return bar
+    end
+    local thin=meter(window); thin:Hide()
+    D.placeScan=function(width,y)
+        thin:ClearAllPoints(); thin:SetPoint("TOPLEFT",10,-y); thin:SetSize(width,4)
+    end
+    local card=CreateFrame("Frame",nil,listView)
+    card:SetPoint("TOPLEFT",0,-10); card:SetPoint("TOPRIGHT",0,-10); card:SetHeight(140); card:Hide()
+    local title=label(card,8,-6,300,"GameFontNormal")
+    local stage=label(card,8,-30,200)
+    local left=label(card,8,-30,200); left:SetJustifyH("RIGHT")
+    left:ClearAllPoints(); left:SetPoint("TOPRIGHT",-8,-30)
+    local bar=meter(card); bar:SetHeight(12); bar:SetPoint("TOPLEFT",8,-48); bar:SetPoint("TOPRIGHT",-8,-48)
+    local ready=label(card,8,-66,300)
+    local note=label(card,8,-88,320); note:SetWordWrap(true)
+    note:ClearAllPoints(); note:SetPoint("TOPLEFT",8,-88); note:SetPoint("TOPRIGHT",-8,-88)
+    note:SetTextColor(.72,.81,.92)
+    local kind,last,at,rate,samples
+    -- What is running, how much of it is done, and the time left once that is steady.
+    local function state()
+        if not D.loaded then
+            if not D.blockCount or D.blockCount<1 then return end
+            return "Opening your gear library",math.min(1,D.loadedRows/D.blockCount)
+        end
+        local r=D.isRanking() and D.ranking
+        if not r then return end
+        local part=r.total>0 and math.min(1,r.checked/r.total) or 1
+        local now=GetTime()
+        if kind~=r then kind,last,at,rate,samples=r,r.checked,now,nil,0
+        elseif now-at>=1 then
+            local speed=(r.checked-last)/(now-at)
+            rate=rate and rate*.7+speed*.3 or speed
+            last,at,samples=r.checked,now,samples+1
+        end
+        local time
+        if samples>=3 and rate>0 and not D.suspended then
+            local s=(r.total-r.checked)/rate
+            time=s<50 and "less than a minute left" or ("about %d min left"):format(math.max(1,math.floor(s/60+.5)))
+        end
+        return (r.sorting and "Sorting " or "Scoring ")..(r.slot or "gear"),part,time,r
+    end
+    local function halted() return InCombatLockdown() and "Paused during combat" or "Paused" end
+    local function update()
+        local name,part,time,r=state()
+        thin:SetShown(name~=nil)
+        if name then thin:SetValue(part) end
+        local show=name~=nil and D.slotOpen~=false
+        card:SetShown(show)
+        if show then
+            title:SetText(r and r.first and "First scan of your gear library" or r and "Checking your gear library" or "Opening your gear library")
+            stage:SetText(D.suspended and halted() or ("%s   %d%%"):format(r and name or "Reading",math.floor(part*100)))
+            left:SetText(time or "")
+            bar:SetValue(part)
+            ready:SetText(r and ("%d of %d slots ready"):format(r.ready or 0,r.slots) or "")
+            note:SetText(not r and "" or (r.first and "Only the first scan takes this long. After that it is much quicker, also with new gear or a new level.\n\n" or "")
+                .."You can close this window or /reload. It carries on where it stopped.")
+        end
+        return name,part,time
+    end
+    D.scanProgress=function()
+        local name,part,time=update()
+        if not name then return end
+        return ("%s   %d%%%s"):format(D.suspended and halted() or name,math.floor(part*100),time and "   "..time or "")
+    end
+end
