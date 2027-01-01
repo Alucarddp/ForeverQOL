@@ -452,6 +452,8 @@ local function claimWay()
 end
 local function syncMapWaypoint()
     if writingWaypoint or not db then return end
+    -- Only lent to the dungeon arrow: the route is still wanted outside.
+    if type(db.lentMarker)=="table" and db.lentMarker.way then return end
     local pin=read(C_Map and C_Map.GetUserWaypoint)
     local tracked=read(C_SuperTrack and C_SuperTrack.IsSuperTrackingUserWaypoint)
     local point=target()

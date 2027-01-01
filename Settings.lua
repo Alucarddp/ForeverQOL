@@ -802,8 +802,8 @@ local function dungeonPage(p,features,y)
         elseif open() then hint:SetText("Both have a blue outline. Drag them to their place, or change them below. They close with this window.")
         else hint:SetText("Opens the arrow and the boss screen as an example, also outside a dungeon, so you can choose their place and look.") end
     end
-    y=y-40
-    local c=card(p.frame,"Dungeon arrow",y,124)
+    y=y-38
+    local c=card(p.frame,"Dungeon arrow",y,162)
     slide(c,20,-45,222,"Size",38,50,200,function() return whole(arrow.scale()) end,function(v) arrow.scale(v/100) end)
     slide(c,266,-45,242,"Opacity",58,20,100,function() return whole(arrow.alpha()) end,function(v) arrow.alpha(v/100) end)
     pick(c,528,-44,226,"Colour",{{"auto","green and gold"},{"gold","gold"},{"green","green"},{"blue","blue"},{"white","white"},{"red","red"},{"purple","purple"}},
@@ -813,8 +813,12 @@ local function dungeonPage(p,features,y)
     action(c,"Reset arrow",16,-84,150,function() arrow.reset() end,p)
     switch(c,option("Lock the arrow in place",function() return arrow.locked() end,function(v) arrow.locked(v) end,
         "The arrow can no longer be dragged. Size, colour and opacity also apply to the waypoint arrow, which has a place of its own."),389,-83,p)
+    switch(c,option("Also point the way on the minimap",function() return arrow.compass()~=false end,function(v) arrow.compass(v) end,
+        "A small arrow at the edge of the minimap points the same way as the large one. Not while the minimap turns with you."),14,-123,p)
+    switch(c,option("Free the map marker in dungeons",function() return ForeverQOLDB.freeMarker~=false end,function(v) if v then ForeverQOLDB.freeMarker=nil else ForeverQOLDB.freeMarker=false end end,
+        "The arrow needs the marker that a tracked quest or a waypoint uses. With this on, they let go of it in dungeons and get it back when you leave. Quests stay in your log and in your list."),389,-123,p)
     if not panel then return end
-    c=card(p.frame,"Dungeon boss screen",y-136,204)
+    c=card(p.frame,"Dungeon boss screen",y-172,204)
     slide(c,20,-45,222,"Size",38,60,160,function() return whole(panel.size()) end,function(v) panel.resize(v/100) end)
     slide(c,266,-45,242,"Background",82,0,100,function() return whole(panel.shade()) end,function(v) panel.opacity(v/100) end)
     pick(c,528,-44,226,"Portraits in a row",{{5,"5"},{6,"6"},{7,"7"},{8,"8"},{10,"10"}},function() return panel.columns() end,function(v) panel.set("columns",v~=5 and v or nil) end)

@@ -16,7 +16,7 @@ local lastTime,latest,heading,reference,lastStamp
 local guidance,match
 local maxPoints,maxRoutes=2000,20
 local guide,lastAt
-local hudWanted,lateBoss,tourOnly
+local lateBoss,tourOnly
 local walkedAt,blockedAt
 local walked=0 -- yards moved without a position
 -- New files only load after a full restart of the game, not a /reload.
@@ -185,6 +185,7 @@ local function tracker()
     local rough=e and e.rough
     if good and now-good<1.5 or rough and now-rough.t<.5 then lostAt=nil;return "ok","Tracking" end
     local blocked=ns.RouteBook.blocked()
+    if blocked and InCombatLockdown() and e.lends and e.lends() and not blocked:find("marker") then lostAt=nil;return "wait","Quest marker clears after the fight" end
     if blocked then lostAt=nil;return "bad",(blocked:find("quest") and "Quest tracked" or blocked:find("waypoint") and "Waypoint set" or "Other marker")..". Click to clear" end
     local _,why=sample()
     local reason=e and e.reason
@@ -475,9 +476,9 @@ switch=function(state,limit,reason)
         Arrow.open(r.name or title)
     end
     win:Hide()
-    if not mode then hudWanted=nil end
     -- The boss screen shows the recording, and the arrow has its own buttons.
-    hud:SetShown(mode~="follow" and (hudWanted or not (mode and panelShown())))
+    -- The old panel for recording by hand. Runs record themselves now.
+    hud:Hide()
     record:SetText(#r>0 and "New run" or "Record")
     notice:SetText(("%d/%d   |   %d points"):format(slot,#routes,#r))
     dirty=true
@@ -948,7 +949,7 @@ local function build()
     plot:SetScript("OnUpdate",function() if drag then preview(cursor()) end end)
     win:SetScript("OnHide",function()
         drag=nil;dirty=true
-        if not mode and routes then selectRoute(slot);hud:Show() end
+        if not mode and routes then selectRoute(slot) end
     end)
     win:SetMovable(true);win:SetClampedToScreen(true);win:EnableMouse(true)
     win:RegisterForDrag("LeftButton")
@@ -1056,7 +1057,7 @@ local function build()
 end
 local function open(id,keyName)
     if not win then build() end
-    if mode then hud:Show();return end
+    if mode then return end
     win:Hide()
     name:ClearFocus()
     choose(id,keyName)
@@ -1332,12 +1333,7 @@ ns.RouteBook={
             if ns.DungeonGrid.reason=="Waypoint placed" and C_Map.ClearUserWaypoint then pcall(C_Map.ClearUserWaypoint) end
             return
         end
-        if hud and hud:IsShown() then hudWanted=nil;hud:Hide();return end
-        hudWanted=true
-        if mode=="follow" then return end
-        if mode then hud:Show() else open(id,detect(id));hud:Show() end
     end,
-    quiet=function() if hud and mode=="record" and not hudWanted then hud:Hide() end end,
 }
 routeCommand=function(cmd)
     local here=instance()
@@ -1381,6 +1377,7 @@ routeCommand=function(cmd)
         return
     end
     local selected=hud and hud:IsShown() and dungeon==here and book
+    if cmd=="" and here and ns.DungeonPanel then ns.DungeonPanel.toggle();return end
     local key=code or (mode and book) or selected or (here and detect(here))
     if not key and action:match("^auto") then print("FQ Routes - Specify a dungeon, e.g. /fqroute dm auto off.");return end
     key=key or "strat"
@@ -1448,8 +1445,9 @@ routeCommand=function(cmd)
     if auto and code and id==dungeon then
         assignWing(key)
         auto.manual=book==key
+        return
     end
-    open(id,key)
+    return routeCommand(key.." list")
 end
 SlashCmdList.FOREVERQOLSCHOLO=function(msg)
     local cmd=(msg or ""):lower():match("^%s*(.-)%s*$")
@@ -1460,7 +1458,7 @@ SlashCmdList.FOREVERQOLSCHOLO=function(msg)
         else print("FQ Routes - Need a live position beyond the start and space for the boss.") end
         return
     end
-    if cmd~="boss" and cmd~="boss end" and not cmd:match("^boss %d+$") then open(289);return end
+    if cmd~="boss" and cmd~="boss end" and not cmd:match("^boss %d+$") then return routeCommand("scholo list") end
     if auto and dungeon~=289 then print("FQ Routes - Stop the current route first.");return end
     if auto then
         -- Follow the previously selected run, never today's unfinished draft.
@@ -1489,10 +1487,10 @@ end
 SLASH_FOREVERQOLSTRATREPLAY1="/fqstrat"
 SlashCmdList.FOREVERQOLSTRATREPLAY=function()
     if not win then build() end
-    if mode then hud:Show();return end
+    if mode then return end
     open(329)
     local index,why=joinedRoute()
-    if not index then notice:SetText(why);return end
+    if not index then print("FQ Routes - "..tostring(why));return end
     selectRoute(index)
     switch("follow")
     update(nil,.2)

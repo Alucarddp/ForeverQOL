@@ -1,3 +1,10 @@
+# 0.1.458 - A tracked quest no longer stops the arrow
+
+- A tracked quest or waypoint used to hold the map marker that the dungeon arrow and the recording need, until you clicked the red line. In dungeons they now let go of it by themselves, and you get them back when you leave. The quest stays in your log and in your list.
+- It can be switched off in the settings under Dungeons.
+- A small arrow at the edge of the minimap now points the same way as the large one. It can be switched off in the settings under Dungeons.
+- The old panel for recording by hand (Stop name, Mark, Stop) is gone. Runs record themselves, and a click on the tracker light no longer opens it.
+
 # 0.1.457 - Back on track after a long fall
 
 - After a long drop, such as the two in Blackmaw Hold, the arrow finds your position again within a few seconds. Before, it could stay on "Calibrating" for half a minute.

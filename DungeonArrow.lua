@@ -219,8 +219,43 @@ function A.say(heading,main,hint)
     small:SetText(note)
     if state=="calib" or state=="search" then big:SetTextColor(1,.62,.22) else big:SetTextColor(1,1,1) end
 end
+-- The same direction at the edge of the minimap, for who looks there. Our own small
+-- arrow: the one of the game jumps along with the markers the position comes from.
+local spot,mark,bearing,fresh
+local function around(_,dt)
+    if not bearing or GetTime()-fresh>4 or not Minimap or not Minimap:IsVisible() then spot:Hide();return end
+    mark=mark and mark+wrap(bearing-mark)*min(1,dt*7) or bearing
+    local r=Minimap:GetWidth()/2-7
+    spot:ClearAllPoints()
+    spot:SetPoint("CENTER",Minimap,"CENTER",-sin(mark)*r,cos(mark)*r)
+    cell(spot.art,wrap(mark))
+end
+-- way: where to go as seen from above, in radians from north, positive to the west.
+function A.point(way)
+    if not way or saved().minimap==false or not Minimap
+        or GetCVarBool and GetCVarBool("rotateMinimap") then
+        bearing=nil
+        if spot then spot:Hide() end
+        return
+    end
+    if not spot then
+        spot=CreateFrame("Frame",nil,Minimap);spot:SetSize(30,30);spot:EnableMouse(false)
+        spot:SetFrameLevel(Minimap:GetFrameLevel()+6)
+        spot.art=spot:CreateTexture(nil,"OVERLAY");spot.art:SetAllPoints();spot.art:SetTexture(TEX)
+        spot:Hide();spot:SetScript("OnUpdate",around)
+    end
+    bearing,fresh=way,GetTime()
+    if not spot:IsShown() then mark=nil;spot:Show();around(nil,0) end
+    local c=paints[saved().color] or colours.ahead
+    spot.art:SetVertexColor(c[1],c[2],c[3])
+end
+function A.compass(v)
+    if v then saved().minimap=nil elseif v==false then saved().minimap=false;A.point() end
+    return saved().minimap~=false
+end
 function A.close()
     halt()
+    A.point()
     A.sample=nil
     if A.outline then A.outline:Hide() end
     A.clear()

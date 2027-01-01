@@ -958,8 +958,9 @@ function T.tick(f,why,now,face)
     if far<7 and math.abs(stop.z-f.z)<6 then arrived=true elseif far>12 then arrived=nil end
     if target.places then lookFor(target,f,now);if T.replan then return end end
     if g.done and not arrived and now-planned>2.5 then plan(id,f,now);return end
-    if arrived then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or target.needs or "Shift+right-click to skip it");return end
+    if arrived then A.clear();if A.point then A.point() end;A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or target.needs or "Shift+right-click to skip it");return end
     local x,y=g.x-f.x,g.y-f.y
+    if A.point then A.point(x*x+y*y>=1 and math.atan2(y,x) or nil) end
     local how=g.lost and "back" or g.gap and "gap" or "route"
     if g.lost then last=nil elseif face then last={t=now,face=face,left=max(far,g.left)};walked,coastAt=0,now end
     if face then held={guide=guide,t=now,face=face,left=max(far,g.left)};if g.lost then walked,coastAt=0,now end end
@@ -1526,7 +1527,7 @@ local function build()
         GameTooltip:AddLine("Red: it cannot find you, the text says why.",1,.35,.3,true)
         local points=ns.RouteBook.recorded()
         GameTooltip:AddLine(points and ("Recording this run, %d points."):format(points) or "This run is not being recorded.",.72,.78,.86,true)
-        GameTooltip:AddLine(ns.RouteBook.blocked() and "Something else is tracked on the map, and the tracker needs that marker. Click to clear it." or "Click for the recording controls.",1,1,1,true)
+        if ns.RouteBook.blocked() then GameTooltip:AddLine("Something else is tracked on the map, and the tracker needs that marker. Click to clear it.",1,1,1,true) end
         if ns.DungeonLog.on() then GameTooltip:AddLine("Combat log is on: this run is saved in the Logs folder.",.4,1,.5,true)
         else GameTooltip:AddLine("Combat log is off.",1,.6,.45,true) end
         GameTooltip:Show()
@@ -1911,7 +1912,6 @@ function P.show(force)
     if not frame then build() end
     P.real()
     frame:Show()
-    ns.RouteBook.quiet()
     P.refresh()
 end
 function P.isShown() return frame~=nil and frame:IsShown() and not P.sample end

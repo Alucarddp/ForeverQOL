@@ -99,6 +99,46 @@ function E.suspend(now,why)
     P.gridActive=E.enabled or owned~=nil
 end
 function E.owner() return owned end
+-- The game has one marker, and a tracked quest or a waypoint holds on to it. Neither
+-- leads anywhere inside a dungeon. So they give it up for the time being, and get it
+-- back outside. Kept with the settings, because a /reload must not lose them.
+local tries,triedAt,told=0,0,nil
+function E.lends() return not ForeverQOLDB or ForeverQOLDB.freeMarker~=false end
+local function borrow(now,quest)
+    local db,st=ForeverQOLDB,C_SuperTrack
+    if not db or not E.lends() or InCombatLockdown() or now-triedAt<.5 then return end
+    -- Something keeps putting it back: leave it, the red light says what is wrong.
+    if now-triedAt>20 then tries=0 end
+    if tries>=6 then return end
+    local id=quest and quest~=0 and quest or nil
+    local give=id and st.SetSuperTrackedQuestID or not id and st.SetSuperTrackedUserWaypoint
+    if not give then return end
+    tries,triedAt=tries+1,now
+    if type(db.lentMarker)~="table" then db.lentMarker={} end
+    if id then db.lentMarker.quest=db.lentMarker.quest or id else db.lentMarker.way=true end
+    pcall(give,id and 0 or false)
+    if not told then
+        told=true
+        print("FQ Routes - Your "..(id and "quest" or "waypoint").." is not tracked on the map in here, because the arrow needs that marker. It comes back when you leave. The quest itself stays as it is.")
+    end
+end
+local giveBack
+function giveBack()
+    local lent=ForeverQOLDB and ForeverQOLDB.lentMarker
+    if type(lent)~="table" or not IsInInstance or P.read(IsInInstance)~=false then return end
+    -- Still letting go of the marker itself.
+    if owned or InCombatLockdown() then C_Timer.After(5,giveBack);return end
+    ForeverQOLDB.lentMarker,told=nil,nil
+    local st=C_SuperTrack
+    local top=st.GetHighestPrioritySuperTrackingType()
+    -- Something else was picked meanwhile: that one stays.
+    if not public(top) or top~=nil then return end
+    if lent.way and st.SetSuperTrackedUserWaypoint and P.read(C_Map.HasUserWaypoint)==true then pcall(st.SetSuperTrackedUserWaypoint,true)
+    elseif P.number(lent.quest) and C_QuestLog and C_QuestLog.IsOnQuest and P.read(C_QuestLog.IsOnQuest,lent.quest)==true then pcall(st.SetSuperTrackedQuestID,lent.quest) end
+end
+local outside=CreateFrame("Frame")
+outside:RegisterEvent("PLAYER_ENTERING_WORLD");outside:RegisterEvent("PLAYER_REGEN_ENABLED")
+outside:SetScript("OnEvent",function() if ForeverQOLDB and ForeverQOLDB.lentMarker then C_Timer.After(3,giveBack) end end)
 -- Damped Gauss-Newton on unsquared ranges; same observations as the baseline.
 local function refine(x,y,z,observations)
     local err
@@ -457,14 +497,16 @@ local function tick(now)
     end
     if not public(k) or not public(pin) or not public(q) or not public(w) or not public(top) then busy="Tracking restricted"
     elseif q and q~=0 then busy="Quest tracked"
-    elseif w==true then busy="Waypoint placed"
-    elseif w~=false then busy="Waypoint status unknown"
+    elseif w==true and top==Enum.SuperTrackingType.UserWaypoint then busy="Waypoint placed"
+    elseif w~=false and w~=true then busy="Waypoint status unknown"
     elseif pin~=nil and (k~=taxi or pin~=owned) then busy="Other map pin"
     elseif top~=nil and not (owned and top==Enum.SuperTrackingType.MapPin) then busy="Other tracking" end
     E.foreign=busy and not (public(k) and public(pin)) and "restricted" or busy and tostring(k)..":"..tostring(pin) or nil
     if busy then
         if E.inPull then return E.haltPull(busy) end
-        return E.suspend(now,busy)
+        E.suspend(now,busy)
+        if E.route and (busy=="Quest tracked" or busy=="Waypoint placed") then borrow(now,busy=="Quest tracked" and q or nil) end
+        return
     end
     if owned and pin~=owned then return E.suspend(now,"tracking changed") end
     if not E.started then E.started=now;E.acquired=nil;E.reason="sampling";note(now,"acquiring") end
