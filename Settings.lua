@@ -74,6 +74,8 @@ local options={
         option("Zone entrance arrows",flag("zoneLinks"),toggle("zoneLinks","ForeverQOLToggleZoneLinks")),
         option("Boat docks and shipping routes",flag("boatDocks"),toggle("boatDocks","ForeverQOLToggleDocks")),
         option("Blue player map marker",flag("highResolutionPlayerMarker"),toggle("highResolutionPlayerMarker","ForeverQOLTogglePlayerMarker")),
+        option("Rare alert",function() return ns.RareAlert~=nil and ns.RareAlert.on() end,function(v) if ns.RareAlert then ns.RareAlert.set(v) end end,"A box when a rare is near. Click it to target him. Starts switched off if you use RareScanner."),
+        option("Rare alert sound",flag("rareAlertSound"),put("rareAlertSound"),"The raid warning sound along with the box."),
     },
     Dungeons={
         option("Dungeon boss screen",flag("dungeonPanel"),toggle("dungeonPanel","ForeverQOLToggleDungeonPanel"),"Shows bosses, time and gold in dungeons with routes. Click a boss to target it, double-click for the arrow, right-click for its loot."),
@@ -1046,7 +1048,8 @@ local function buildPage(name)
         action(c,"Save",654,-66,88,save,p)
     elseif name=="Maps & Routes" then
         chain(action(p.frame,"Open route editor",16,y,190,function() window:Hide(); ForeverQOLNavigationCommand("route","") end,p),
-            action(p.frame,"Arrow size and look",220,y,220,function() selectPage("Dungeons") end,p))
+            action(p.frame,"Arrow size and look",220,y,220,function() selectPage("Dungeons") end,p),
+            action(p.frame,"Show a rare alert",440,y,190,function() if ns.RareAlert then ns.RareAlert.example() end end,p))
     elseif name=="Dungeons" then
         dungeonPage(p,features,y)
     elseif name=="Combat" then

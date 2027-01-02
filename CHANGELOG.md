@@ -1,3 +1,11 @@
+# 0.1.491 - Rare alert, and words that follow the arrow
+
+- New rare alert: when a rare is near, a box shows his portrait, and a click on it targets him. It looks at the marks on the minimap, nameplates, your mouse and the targets of your group, in the world and in dungeons. Where the arrow knows the way to him, the box has a button for that. Drag it where you like, right-click closes it.
+- Settings, Maps & Routes: switch for the alert, for its sound, and a button that shows an example. The alert starts switched off for whoever uses RareScanner.
+- The words under the arrow now say what the arrow shows: "Slightly right", "Turn right", "Turn around". Only while it points straight ahead they announce the next corner. Both are larger.
+- "Jump down in 20 yd" and "Jump down here" before a jump.
+- Shadowfang Keep: the horses in the stable are on the route from level 20, as an optional stop (Shift + right-click to leave them out). The Deathsworn Captain has his place, so the arrow can lead to him. The floor below Archmage Arugal and its stairs are on the map, and parts of the route follow a second run.
+
 # 0.1.490 - A switch for everything on your screen
 
 - For anyone who has another addon for the same thing. New in Settings, General: the dice button for loot rolls, the Lua error button, moving the damage meter with Shift, the party message when you reset dungeons, and the Oath of Light countdown (Paladin).

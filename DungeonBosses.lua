@@ -51,8 +51,9 @@ local bosses={
     [43]={{"Lord Cobrahn",3669},{"Lady Anacondra",3671},{"Kresh",3653},{"Lord Pythas",3670},{"Skum",3674},{"Lord Serpentis",3673},
         {"Verdan the Everliving",5775},{"Mutanus the Devourer",3654},{"Deviate Faerie Dragon",5912,O}},
     [36]={{"Rhahk'Zor",644},{"Sneed",643},{"Gilnid",1763},{"Mr. Smite",646},{"Captain Greenskin",647},{"Edwin VanCleef",639},{"Cookie",645},{"Miner Johnson",3586,O}},
+    -- "herd": a few creatures that nobody counts as a boss, but worth the steps aside.
     [33]={{"Rethilgore",3914},{"Razorclaw the Butcher",3886},{"Baron Silverlaine",3887},{"Commander Springvale",4278},{"Odo the Blindwatcher",4279},
-        {"Fenrus the Devourer",4274},{"Wolf Master Nandos",3927},{"Archmage Arugal",4275},{"Deathsworn Captain",3872,O}},
+        {"Fenrus the Devourer",4274},{"Wolf Master Nandos",3927},{"Archmage Arugal",4275},{"Shadow Charger",3865,"herd"},{"Deathsworn Captain",3872,O}},
     [3065]={{"Faldrim Anvilmar",261306},{"Magmatus",261316},{"Plunder",261311},{"Durgen Dirgehammer",261319}},
     [189]={{"Interrogator Vishas",3983},{"Bloodmage Thalnos",4543},{"Ironspine",6489,O},{"Azshir the Sleepless",6490,O},{"Fallen Champion",6488,O},
         {"Houndmaster Loksey",3974},{"Arcanist Doan",6487},{"Herod",3975},
@@ -109,6 +110,7 @@ local spots={[289]={["kirtonos the herald"]={x=301,y=95,z=104},kormok={x=-30,y=1
         ["crimson hammersmith"]={x=3578,y=-3000,z=125},["black guard swordsmith"]={x=3829,y=-3691,z=143}},
     [229]={["goraluk anvilcrack"]={x=133,y=-261,z=91.3},["jed runewatcher"]={x=133,y=-309,z=72}},
     [209]={gahzrilla={x=1681,y=1206,z=10}},
+    [33]={["deathsworn captain"]={x=-207,y=2112,z=97.5}},
     [429]={["chorush the observer"]={x=828,y=487,z=37}},
     [34]={["bruegal ironknuckle"]={x=157,y=-45,z=-35}}}
 -- Bosses that stand in another cell every time. The arrow leads to the place with
@@ -128,6 +130,7 @@ local needs={[429]={["immolthar"]="All 5 crystals must be off",
 -- Two that are one fight: the game only names the first.
 local pairsUp={[109]={hazzas="Morphaz"},[189]={["scarlet commander mograine"]="High Inquisitor Whitemane"}}
 local onArrival={[429]={["guard slipkik"]="Shift+right-click to skip it",["captain kromcrush"]="Shift+right-click to skip it"},
+    [33]={["deathsworn captain"]="Patrols this roof, if he is up",["shadow charger"]="Kill the horses, they drop bags"},
     [229]={["pyroguard emberseer"]="Kill the Incarcerators to free him"}}
 -- Entrances of wings without a ready-made route, for the way out.
 local exits={[36]={{x=-109,y=-1005,z=35.7}},[429]={{x=193,y=-242,z=-28}},[3001]={{x=-6053,y=-1673,z=13}}}
@@ -156,7 +159,7 @@ local crystals={
     -- Shadowfang Keep: the prisoner unlocks the door to the courtyard. Alliance and Horde each
     -- have their own. talk: done once you chose his line. horde: the one for that side.
     [33]={
-    {key="prisoner",name="Ashcrombe",horde="Adamant",stop=true,boss="razorclaw the butcher",last="rethilgore",reach=9,talk=true,through={-236,-190,2184,2245},here="Pull the lever by his cell and talk to him",spot={x=-239,y=2122,z=78.3}}},
+    {key="prisoner",name="Ashcrombe",horde="Adamant",stop=true,boss="razorclaw the butcher",early="shadow charger",last="rethilgore",reach=9,talk=true,through={-236,-190,2184,2245},here="Pull the lever by his cell and talk to him",spot={x=-239,y=2122,z=78.3}}},
     -- The Hall of Thanes: the lever behind the last boss opens the two doors on the straight
     -- way out. last: of use once this boss is dead. cue: what the game says when it is pulled.
     -- through: who stands here has come through such a door.
@@ -232,7 +235,7 @@ function T.list(id)
             for _,o in ipairs(out) do if same(o.name,b.name) then have=true;o.npc=o.npc or b.npc;break end end
             if not have then out[#out+1]={name=b.name,npc=b.npc,optional=extra,key=norm(b.name),learned=b} end
         end
-        for _,b in ipairs(out) do b.npc=b.npc or T.faces[b.key];b.rare=T.rares[b.key]~=nil;b.silent=T.silent[b.key]~=nil or b.rare and not T.reported[b.key];b.spot=spots[id] and spots[id][b.key];b.roam=roams[id] and roams[id][b.key];b.needs=needs[id] and needs[id][b.key];b.here=onArrival[id] and onArrival[id][b.key]
+        for _,b in ipairs(out) do b.npc=b.npc or T.faces[b.key];b.rare=T.rares[b.key]~=nil;b.silent=T.silent[b.key]~=nil or b.optional=="herd" or b.rare and not T.reported[b.key];b.spot=spots[id] and spots[id][b.key];b.roam=roams[id] and roams[id][b.key];b.needs=needs[id] and needs[id][b.key];b.here=onArrival[id] and onArrival[id][b.key]
             b.places=places[id] and places[id][b.key];b.with=pairsUp[id] and pairsUp[id][b.key]
             if b.places then b.spot,b.here=b.places[1],"In a house here, if he is up" end
         end
@@ -332,6 +335,8 @@ function T.onRoute(id,b)
     end
     local v=skips(id)[b.key]
     if v~=nil then return v end
+    -- Elites: on the way of whoever can take them.
+    if b.optional=="herd" then local level=read(UnitLevel,"player");return type(level)=="number" and level>=20 end
     return not b.optional
 end
 function T.toggle(id,b)
@@ -711,7 +716,7 @@ local function apart(c,f) return sqrt((c.spot.x-f.x)^2+(c.spot.y-f.y)^2),abs(c.s
 local function crystal(id,b,f)
     local first
     for _,c in ipairs(crystals[id] or {}) do
-        if c.boss==b.key and not T.dead(id,c) then
+        if (c.boss==b.key or c.early==b.key) and not T.dead(id,c) then
             if c.horde and read(UnitFactionGroup,"player")=="Horde" then c.name=c.horde end
             if apart(c,f)<40 then return c end
             first=first or c
@@ -1152,12 +1157,17 @@ local function onMap()
     return even,guide.s+walked,p.x,p.y,"guess"
 end
 -- The next corner in words, early enough to steer for it.
-local function corner(further)
+local function corner(angle,further)
     local left,turn=ns.RouteFollow.corner(guide,35,further)
+    local words
+    words,T.word=ns.RouteFollow.steer(angle,left,turn,T.word)
+    return words
+end
+-- Over an edge: said early enough to walk up to it.
+local function edgeAhead()
+    local left,deep=ns.RouteFollow.jump(guide,25)
     if not left then return end
-    if math.abs(turn)>2.4 then return left<8 and "Turn around here" or ("Turn around in %d yd"):format(floor(left/5+.5)*5) end
-    if left<8 then return turn>0 and "Turn left" or "Turn right" end
-    return ("%s in %d yd"):format(turn>0 and "Left" or "Right",floor(left/5+.5)*5)
+    return left<6 and "Jump down here" or ("Jump down in %d yd"):format(max(5,floor(left/5+.5)*5))
 end
 -- Called by the route tracker with every position, or the reason there is none.
 function T.tick(f,why,now,face)
@@ -1179,7 +1189,7 @@ function T.tick(f,why,now,face)
         else angle,left=coast(now) end
         if angle and target then
             A.aim(angle,"route",true)
-            local bend=corner(walked)
+            local bend=corner(angle,walked)
             A.say(target.name,("%.0f yd"):format(left),bend or "",bend)
             return
         end
@@ -1237,10 +1247,11 @@ function T.tick(f,why,now,face)
         local d=(l.x-f.x)^2+(l.y-f.y)^2
         if d<900 then lake=d<36 and "Jump off here, into the water" or "Jump ahead, into the water" end
     end
-    local bend=corner()
-    local hint=g.lost and "Back to the route" or s and s.text and jump(id) or lake or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and up<-.5 and "Drop ahead" or g.gap and "Unrecorded stretch, check the map"
+    local bend=corner(face and x*x+y*y>=1 and math.atan2(y,x)-face or angle or nil)
+    local over=edgeAhead()
+    local hint=g.lost and "Back to the route" or s and s.text and jump(id) or lake or over or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Jump down here" or "Going down") or g.gap and up<-.5 and "Jump down ahead" or g.gap and "Unrecorded stretch, check the map"
         or not face and not angle and "Walk forward" or jump(id)
-    A.say(target.name,("%.0f yd"):format(max(far,g.left)),hint or bend or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or need(target) or "",not hint and bend)
+    A.say(target.name,("%.0f yd"):format(max(far,g.left)),hint or bend or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or need(target) or "",over and hint==over or not hint and bend)
 end
 
 -- Boss screen -------------------------------------------------------------
@@ -1381,6 +1392,7 @@ end
 local function macro(b)
     -- A list learned from encounters may hold a shortened name.
     local line=(b.learned and "/target " or "/targetexact ")..b.name
+    if b.npc==3865 then line=line.."\n/targetexact Fel Steed" end
     if b.npc==10813 then line="/targetexact Grand Crusader Dathrohan\n"..line end
     if skull() then line="/cleartarget [nocombat]\n"..line.."\n/tm [nocombat,harm,nodead] !8" end
     return line
@@ -2514,6 +2526,12 @@ function T.pass(b)
         T.manual,T.ledge=nil,nil
     end
     T.passed[b.key]=true
+    -- Nobody reports these, so the fight at their place counts as their end.
+    if b.optional=="herd" then
+        killed[b.key]=true
+        local r=run()
+        if r and r.map==ns.RouteBook.here() then r.found=type(r.found)=="table" and r.found or {};r.found[b.key]=true end
+    end
     T.dirty,T.replan=true,true
     remember()
 end
@@ -2536,6 +2554,29 @@ if ForeverQOLFarming then
     end
 end
 -- A rare or optional boss is up: say so once per run.
+local function announce(what,mine,...)
+    P.say(what,.4,1,.5)
+    print("FQ Routes - "..what)
+    local A=ns.RareAlert
+    -- Whoever targets him already needs no box for that.
+    if mine then return end
+    if A and A.on() then A.show(...)
+    elseif PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound,SOUNDKIT.RAID_WARNING) end
+end
+function T.up(id,b,unit)
+    if seen[b.key] or T.dead(id,b) then return end
+    seen[b.key]=true
+    announce(b.name.." is up!",unit=="target",b.name,unit,b.npc and display(b.npc),T.located(id,b) and function() T.start(b) end or nil)
+end
+-- The game marks a rare on the minimap, long before his nameplate shows.
+function T.marked(name,npc)
+    local id=ns.RouteBook.here()
+    if not id then return end
+    if not name and not npc then local b=T.whichRare(id);if b then T.up(id,b) end;return end
+    for _,b in ipairs(T.list(id) or {}) do
+        if b.optional==O and (npc and npc==b.npc or name and norm(name)==norm(b.name)) then T.up(id,b);return end
+    end
+end
 local function spot(unit)
     local id=P.isShown() and ns.RouteBook.here()
     if not id then return end
@@ -2544,23 +2585,17 @@ local function spot(unit)
     if not who and not npc then
         if not T.isRare(unit) or read(UnitIsDead,unit)~=false then return end
         local b,now=T.whichRare(id),GetTime()
-        local key=b and b.key or "a rare"
-        if seen[key] and (b or now-seen[key]<180) then return end
-        seen[key]=b and true or now
-        local what=(b and b.name or "A rare").." is up!"
-        P.say(what,.4,1,.5)
-        print("FQ Routes - "..what)
-        if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound,SOUNDKIT.RAID_WARNING) end
+        if b then T.up(id,b,unit);return end
+        if seen["a rare"] and now-seen["a rare"]<180 then return end
+        seen["a rare"]=now
+        announce("A rare is up!",unit=="target",nil,unit)
         return
     end
     for _,b in ipairs(T.list(id) or {}) do
         if npc and who and not b.npc and norm(who)==norm(b.name) then face(id,b,npc) end
-        if b.optional and b.optional~="aside" and not seen[b.key] and (npc and npc==b.npc or who and norm(who)==norm(b.name)) then
+        if b.optional and b.optional~="aside" and b.optional~="herd" and not seen[b.key] and (npc and npc==b.npc or who and norm(who)==norm(b.name)) then
             if read(UnitIsDead,unit)~=false or T.dead(id,b) then return end
-            seen[b.key]=true
-            P.say(b.name.." is up!",.4,1,.5)
-            print("FQ Routes - "..b.name.." is up!")
-            if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then pcall(PlaySound,SOUNDKIT.RAID_WARNING) end
+            T.up(id,b,unit)
             return
         end
     end
@@ -2601,7 +2636,7 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
         local was=T.fight
         T.fight=nil
         local b=T.atSilent() or was and was.boss
-        if b and was and b==T.target() and GetTime()-was.at>=10 and read(UnitIsDeadOrGhost,"player")==false then T.pass(b) end
+        if b and was and b==T.target() and GetTime()-was.at>=(b.optional=="herd" and 4 or 10) and read(UnitIsDeadOrGhost,"player")==false then T.pass(b) end
         if ask and ask.open and not ask.docked then ask:Show() end
         if not P.due then return end
         local hide,show=P.hideDue,P.showDue

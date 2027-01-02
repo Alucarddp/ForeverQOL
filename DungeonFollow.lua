@@ -140,6 +140,42 @@ function F.corner(g,reach,walked)
         if left>-2 then return max(0,left),c.turn end
     end
 end
+-- The next place where the route goes down over an edge: how far, and how deep.
+function F.jump(g,reach)
+    if not g.joined or g.lost then return end
+    local path=g.path
+    if not path.jumps then
+        path.jumps={}
+        for k=2,#path do
+            local a,b=path[k-1],path[k]
+            local deep=a.z-b.z
+            if b.gap and deep>6 and sqrt((a.x-b.x)^2+(a.y-b.y)^2)<1.3*deep then path.jumps[#path.jumps+1]={at=a.at,deep=deep} end
+        end
+    end
+    for _,j in ipairs(path.jumps) do
+        local left=j.at-g.s
+        if left>reach then return end
+        if left>-3 then return max(0,left),j.deep end
+    end
+end
+-- What to do now in words, and always the same as the arrow shows: angle is where it points,
+-- positive to the left. Only while it points straight on the next corner gets its turn.
+-- was: the word of a moment ago, so it does not flicker between two.
+function F.steer(angle,left,turn,was)
+    if angle then
+        angle=math.atan2(math.sin(angle),math.cos(angle))
+        local a=abs(angle)
+        local side=angle>0 and "left" or "right"
+        local function over(limit,past) return a>limit+(past and -.08 or .08) end
+        if over(2.5,was==3) then return "Turn around",3 end
+        if over(1.05,was==2 or was==3) then return "Turn "..side,2 end
+        if over(.42,was and was>0) then return "Slightly "..side,1 end
+    end
+    if not left then return nil,0 end
+    local yards=max(5,math.floor(left/5+.5)*5)
+    if abs(turn)>2.4 then return ("Turn around in %d yd"):format(yards),0 end
+    return ("%s in %d yd"):format(turn>0 and "Left" or "Right",yards),0
+end
 -- Jump to a recorded point, used by the Prev and Next buttons.
 function F.seek(g,index)
     for _,p in ipairs(g.path) do

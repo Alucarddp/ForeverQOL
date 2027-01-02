@@ -219,6 +219,10 @@ function A.say(heading,main,hint,turn)
     small:SetText(note)
     -- A corner coming up stands out from the other hints.
     if turn then small:SetTextColor(1,.82,.25) else small:SetTextColor(.80,.84,.90) end
+    if small.turn~=(turn and true or false) then
+        small.turn=turn and true or false
+        small:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",turn and 17 or 12,"OUTLINE")
+    end
     if state=="calib" or state=="search" then big:SetTextColor(1,.62,.22) else big:SetTextColor(1,1,1) end
 end
 -- The same direction at the edge of the minimap, for who looks there. Our own small
