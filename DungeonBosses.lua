@@ -764,6 +764,18 @@ yell:SetScript("OnEvent",function(_,_,said)
     for _,c in ipairs(crystals[329]) do if c.near and not T.dead(329,c) then clear(329,c);return end end
 end)
 local remember
+-- Some groups leave Cookie for the way out: the jump off the ship lands next to him. Who is
+-- past him and up on the ship has chosen that, so he comes after the ones up there.
+local onWayOut={[36]={cookie={above=22}}}
+local function postponed(id,b,f,order)
+    local p=onWayOut[id] and onWayOut[id][b.key]
+    if not p or not f or f.z<p.above or T.manual==b or T.dead(id,b) then return end
+    local past
+    for _,o in ipairs(order or T.order(id,f)) do
+        if past and T.onRoute(id,o) and not T.dead(id,o) and not (T.passed and T.passed[o.key]) then return true end
+        past=past or o==b
+    end
+end
 local function nextBoss(id,f)
     if T.manual then
         local b=T.manual
@@ -773,7 +785,9 @@ local function nextBoss(id,f)
         if not b.stop and not b.places then
             local order,at=T.order(id,f),nil
             for i,o in ipairs(order) do if o==b then at=i end end
-            for i=1,(at or 1)-1 do T.passed=T.passed or {};T.passed[order[i].key]=true end
+            for i=1,(at or 1)-1 do
+                if not (onWayOut[id] and onWayOut[id][order[i].key]) then T.passed=T.passed or {};T.passed[order[i].key]=true end
+            end
             remember()
         end
     end
@@ -789,7 +803,7 @@ local function nextBoss(id,f)
         -- His death is not reported, so a later boss that is dead says enough.
         local by
         if b.silent then for k=i+1,#order do by=by or here(order[k],ns.RouteBook.wing()) and not order[k].silent and T.dead(id,order[k]) end end
-        if not by and here(b,ns.RouteBook.wing()) and T.onRoute(id,b) and not T.dead(id,b) and not (T.passed and T.passed[b.key]) then return f and crystal(id,b,f) or b end
+        if not by and here(b,ns.RouteBook.wing()) and T.onRoute(id,b) and not T.dead(id,b) and not (T.passed and T.passed[b.key]) and not postponed(id,b,f,order) then return f and crystal(id,b,f) or b end
     end
     if call then vaelan.was=state;return vaelan end
 end
@@ -1120,6 +1134,7 @@ function T.tick(f,why,now,face)
     side(f)
     visit(id,f)
     bodies(id)
+    if target and onWayOut[id] and postponed(id,target,f) then T.replan=true end
     if T.replan or (not guide and (not planned or now-planned>2)) then plan(id,f,now) end
     if not T.on then return end
     if not guide or not target then

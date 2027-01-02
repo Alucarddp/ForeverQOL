@@ -1,3 +1,7 @@
+# 0.1.484 - Cookie on the way out
+
+- Walk past Cookie and up the ship, and the arrow keeps him for the way out: after Edwin VanCleef it leads off the back of the ship, which lands next to him, and then to the exit.
+
 # 0.1.483 - Out of the Deadmines
 
 - After the last boss of the Deadmines the arrow goes on to the exit behind the ship by itself.
