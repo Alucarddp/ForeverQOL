@@ -183,6 +183,16 @@ local function questDialogueClear()
     return questListClear(api.GetAvailableQuests, api.GetNumAvailableQuests, GetNumGossipAvailableQuests)
         and questListClear(api.GetActiveQuests, api.GetNumActiveQuests, GetNumGossipActiveQuests)
 end
+-- The prisoners of Shadowfang Keep unlock the courtyard door when asked. That is the only
+-- thing they offer, so the addon may ask for you. By number where the words are translated.
+local doorKeepers = {[3850]=true,[3849]=true}
+local function opensDoor(name,only)
+    if name == "please unlock the courtyard door" then return true end
+    if not only or not UnitGUID then return false end
+    local guid = UnitGUID("npc")
+    if (issecretvalue and issecretvalue(guid)) or type(guid) ~= "string" then return false end
+    return doorKeepers[tonumber(guid:match("^Creature%-%d+%-%d+%-33%-%d+%-(%d+)%-") or 0)] == true
+end
 local gossipGeneration = 0
 local function gossip()
     if not db or not db.autoServices or IsShiftKeyDown() or gossipSelected then return end
@@ -212,7 +222,7 @@ local function gossip()
                 or (vendorIcon and icon==vendorIcon)
                 or icon=="Interface\\GossipFrame\\VendorGossipIcon"
                 or name == "i want to browse your goods"
-                or name == "i would like to check my deposit box") then
+                or name == "i would like to check my deposit box") or opensDoor(name,#options == 1) then
                 if selected then return end
                 if type(option.gossipOptionID)=="number" then selected = option.gossipOptionID end
             end

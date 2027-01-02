@@ -122,6 +122,7 @@ local needs={[429]={["immolthar"]="All 5 crystals must be off",
         ["guard slipkik"]="Door key is in Fengus's chest",["captain kromcrush"]="Guard Mol'dar has the door key"},
     [229]={["pyroguard emberseer"]="Door opens after all 7 side rooms"},
     [230]={magmus="Light both braziers to open the door"},
+    [33]={["wolf master nandos"]="The 4 Voidwalkers open the door"},
     [109]={["shade of eranikus"]="Dragonkin left alive join his fight"},
     [209]={["nekrum gutchewer"]="Free the prisoners, then hold the stairs",["chief ukorz sandscalp"]="Ask Weegli to blow up the door",["gahzrilla"]="Needs the Mallet of Zul'Farrak"}}
 -- Two that are one fight: the game only names the first.
@@ -152,6 +153,10 @@ local crystals={
     [36]={
     {key="gunpowder",name="Gunpowder",stop=true,boss="mr smite",item=5397,past=-636,here="Loot the small powder barrel",rogue="Loot it, or the Rogue picks the iron door",spot={x=-107.5,y=-617,z=13.9}},
     {key="defias cannon",name="Defias Cannon",stop=true,boss="mr smite",past=-667,here="Fire it at the iron door",rogue="Fire it, or the Rogue picks the door",spot={x=-106.5,y=-653,z=7.9}}},
+    -- Shadowfang Keep: the prisoner unlocks the door to the courtyard. Alliance and Horde each
+    -- have their own. talk: done once you chose his line. horde: the one for that side.
+    [33]={
+    {key="prisoner",name="Ashcrombe",horde="Adamant",stop=true,boss="razorclaw the butcher",last="rethilgore",reach=9,talk=true,through={-236,-190,2184,2245},here="Pull the lever by his cell and talk to him",spot={x=-239,y=2122,z=78.3}}},
     -- The Hall of Thanes: the lever behind the last boss opens the two doors on the straight
     -- way out. last: of use once this boss is dead. cue: what the game says when it is pulled.
     -- through: who stands here has come through such a door.
@@ -175,7 +180,7 @@ quicker[3001]={way="Jump off the cliff, it takes you outside",done="Done: Find e
 -- Drops that end in water, by the edge to jump from.
 -- Nearly everyone runs out here, the exit is right behind the last boss. So the arrow goes
 -- on to it without being asked.
-local runOut={[36]=true,[3065]=true}
+local runOut={[36]=true,[3065]=true,[33]=true}
 local lakes={[2974]={{x=3469.6,y=3192.5},{x=3416,y=2934.5}}}
 function T.stops(id)
     wayOut.needs=quicker[id] and quicker[id].way or nil
@@ -707,6 +712,7 @@ local function crystal(id,b,f)
     local first
     for _,c in ipairs(crystals[id] or {}) do
         if c.boss==b.key and not T.dead(id,c) then
+            if c.horde and read(UnitFactionGroup,"player")=="Horde" then c.name=c.horde end
             if apart(c,f)<40 then return c end
             first=first or c
         end
@@ -768,6 +774,14 @@ looted:SetScript("OnEvent",function(_,_,said)
         if c.item and said:find("item:"..c.item..":",1,true) and not T.dead(id,c) then clear(id,c) end
     end
 end)
+-- You chose the line that makes the prisoner open the door, by hand or automatically.
+function T.talked()
+    local id=ns.RouteBook.here()
+    for _,c in ipairs(crystals[id or 0] or {}) do
+        if c.talk and c.near and not T.dead(id,c) then clear(id,c) end
+    end
+end
+if C_GossipInfo and C_GossipInfo.SelectOption and hooksecurefunc then pcall(hooksecurefunc,C_GossipInfo,"SelectOption",function() T.talked() end) end
 -- By hand: the lever is pulled already, or he does not want it.
 function T.pastLever(id)
     local c=T.target()
@@ -2177,11 +2191,12 @@ end
 -- it has everyone, with the dead and the optional ones.
 local function lines(id,list,sample)
     if P.open then return list,0 end
-    local out,first={},nil
+    local out,first,alive={},nil,0
     for i,b in ipairs(list) do
         local dead,want
         if sample then dead,want=i<=2,i<=P.main
         else dead,want=T.dead(id,b),T.onRoute(id,b) or i<=P.main or seen[b.key] end
+        if not dead then alive=alive+1 end
         if not dead and want then
             out[#out+1]=b
             if not sample and T.target()==b then first=#out end
@@ -2191,7 +2206,8 @@ local function lines(id,list,sample)
     -- He is always in sight, also when you went straight to one of the last.
     if first and first>most then table.insert(out,1,table.remove(out,first)) end
     for i=#out,most+1,-1 do out[i]=nil end
-    return out,#list-#out
+    -- The dead ones are in the count above the list already.
+    return out,alive-#out
 end
 -- A box of the grid or a line of the list.
 local function shape(c,listed)
@@ -2346,7 +2362,7 @@ function P.refresh()
                 c.glow:SetColorTexture(0,0,0,0)
                 if dead then c.label:SetTextColor(.50,.52,.55) elseif route and there then c.label:SetTextColor(.93,.94,.97) else c.label:SetTextColor(.68,.70,.74) end
             end
-            c.note:SetText(dead and "" or up and "|cff59ff66is up|r" or not route and (b.optional and "optional" or "skipped") or not there and "no route yet" or spot and "|cffd9b64e"..spot.."|r" or "")
+            c.note:SetText(dead and "" or up and "|cff59ff66is up|r" or not route and (b.optional and "optional" or "skipped") or not there and "no route" or spot and "|cffd9b64e"..spot.."|r" or "")
             -- The portrait is too small here to carry the number as well.
             c.number:SetText("");c.badge:Hide()
         end
