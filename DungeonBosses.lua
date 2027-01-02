@@ -1019,6 +1019,30 @@ local function find_him(b)
     if who and same(who,b.name) then return ForeverQOLDB.bossSkull~=false and "Targeted: look for the skull" or "Targeted" end
     return "Click his portrait to find him"
 end
+-- Where he is on the route right now, for the line on the minimap. Asked for every frame.
+local function onMap()
+    if not T.on or not guide or not guide.joined or not target or arrived then return end
+    local F,E,now=ns.RouteFollow,ns.DungeonGrid,GetTime()
+    local trk=E and E.track
+    local even=F.even(guide.path)
+    if trk and trk.on and trk.home and trk.P and trk.angleAt and now-trk.angleAt<.8 then
+        local off=ns.RouteTrack.error(trk)
+        if off<=BLUR then return even,guide.s,trk.x,trk.y,guide.lost and "back" or off>5 and "guess" or nil end
+    end
+    local f=T.lastFix
+    if f and T.fixAt and now-T.fixAt<.5 then return even,guide.s,f.x,f.y,guide.lost and "back" or nil end
+    if guide.lost or walked>45 then return end
+    local p=F.ahead(guide,walked)
+    return even,guide.s+walked,p.x,p.y,"guess"
+end
+-- The next corner in words, early enough to steer for it.
+local function corner(further)
+    local left,turn=ns.RouteFollow.corner(guide,35,further)
+    if not left then return end
+    if math.abs(turn)>2.4 then return left<8 and "Turn around here" or ("Turn around in %d yd"):format(floor(left/5+.5)*5) end
+    if left<8 then return turn>0 and "Turn left" or "Turn right" end
+    return ("%s in %d yd"):format(turn>0 and "Left" or "Right",floor(left/5+.5)*5)
+end
 -- Called by the route tracker with every position, or the reason there is none.
 function T.tick(f,why,now,face)
     if not T.on then return end
@@ -1032,14 +1056,15 @@ function T.tick(f,why,now,face)
         coastAt=now
         local angle,left,face,way=roughly(now)
         way=way or onward()
-        if way and target and A.point and not ns.RouteBook.blocked() then A.point(way,true) end
+        if way and target and A.point and not ns.RouteBook.blocked() then A.route=onMap;A.point(way,true) end
         if angle then
             last={t=now,face=face,left=left};held={guide=guide,t=now,face=face,left=left}
             walked=0
         else angle,left=coast(now) end
         if angle and target then
             A.aim(angle,"route",true)
-            A.say(target.name,("%.0f yd"):format(left),"")
+            local bend=corner(walked)
+            A.say(target.name,("%.0f yd"):format(left),bend or "",bend)
             return
         end
         if arrived and target then A.clear();A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or need(target) or "Shift+right-click to skip it");return end
@@ -1057,7 +1082,7 @@ function T.tick(f,why,now,face)
         end
         return
     end
-    T.lastFix=f
+    T.lastFix,T.fixAt=f,now
     side(f)
     visit(id,f)
     bodies(id)
@@ -1081,7 +1106,7 @@ function T.tick(f,why,now,face)
     if g.done and not arrived and now-planned>2.5 then plan(id,f,now);return end
     if arrived then A.clear();if A.point then A.point() end;A.say(target.name,target.roam and "In a cell near here" or "You are here",find_him(target) or onSpot(target) or need(target) or "Shift+right-click to skip it");return end
     local x,y=g.x-f.x,g.y-f.y
-    if A.point then A.point(x*x+y*y>=1 and math.atan2(y,x) or nil) end
+    if A.point and x*x+y*y>=1 then A.route=onMap;A.point(math.atan2(y,x)) end
     local how=g.lost and "back" or g.gap and "gap" or "route"
     if g.lost then last=nil elseif face then last={t=now,face=face,left=max(far,g.left)};walked,coastAt=0,now end
     if face then held={guide=guide,t=now,face=face,left=max(far,g.left)};if g.lost then walked,coastAt=0,now end end
@@ -1095,8 +1120,10 @@ function T.tick(f,why,now,face)
         local d=(l.x-f.x)^2+(l.y-f.y)^2
         if d<900 then lake=d<36 and "Jump off here, into the water" or "Jump ahead, into the water" end
     end
-    A.say(target.name,("%.0f yd"):format(max(far,g.left)),g.lost and "Back to the route" or s and s.text and jump(id) or lake or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and up<-.5 and "Drop ahead" or g.gap and "Unrecorded stretch, check the map"
-        or not face and not angle and "Walk forward" or jump(id) or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or need(target) or "")
+    local bend=corner()
+    local hint=g.lost and "Back to the route" or s and s.text and jump(id) or lake or g.gap and up<-5 and (x*x+y*y<(1.6*up)^2 and "Drop down here" or "Going down") or g.gap and up<-.5 and "Drop ahead" or g.gap and "Unrecorded stretch, check the map"
+        or not face and not angle and "Walk forward" or jump(id)
+    A.say(target.name,("%.0f yd"):format(max(far,g.left)),hint or bend or up>4 and "Going up" or up<-4 and "Going down" or find_him(target) or need(target) or "",not hint and bend)
 end
 
 -- Boss screen -------------------------------------------------------------

@@ -1,3 +1,9 @@
+# 0.1.474 - See the corner coming
+
+- The minimap shows the route itself: a line from you to the edge, with the arrow where it ends. Blue means back to the route. Settings, Dungeon arrow: "Draw the route on the minimap".
+- The large arrow announces corners: "Left in 20 yd", "Turn right" or "Turn around here", in gold.
+- Side steps in a recording, such as around a mob, are not announced.
+
 # 0.1.473 - Find rare
 
 - The boss screen has a button "Find rare" in dungeons with rares. One click looks for all of them and targets the one that is up. Click it again while you run in, also in combat.

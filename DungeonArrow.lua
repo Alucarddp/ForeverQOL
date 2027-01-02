@@ -212,18 +212,100 @@ function A.clear()
     want,shown,staleAt,A.angle=nil,nil,nil,nil
     if art then art:Hide() end
 end
-function A.say(heading,main,hint)
+function A.say(heading,main,hint,turn)
     if not f then build() end
     title:SetText(heading or "");big:SetText(main or "")
     note=hint or ""
     small:SetText(note)
+    -- A corner coming up stands out from the other hints.
+    if turn then small:SetTextColor(1,.82,.25) else small:SetTextColor(.80,.84,.90) end
     if state=="calib" or state=="search" then big:SetTextColor(1,.62,.22) else big:SetTextColor(1,1,1) end
 end
 -- The same direction at the edge of the minimap, for who looks there. Our own small
 -- arrow: the one of the game jumps along with the markers the position comes from.
 local spot,mark,bearing,fresh
+-- The route itself, drawn on the minimap from you to the edge, so a corner shows before
+-- you are there. The arrow then sits where the line ends. Without the scale of the
+-- minimap there is only the arrow at the edge.
+local REACH,INNER=120,7
+local lines,used={},0
+local midX,midY
+local function yards()
+    if not C_Minimap or not C_Minimap.GetViewRadius then return end
+    local ok,v=pcall(C_Minimap.GetViewRadius)
+    if not ok or issecretvalue and issecretvalue(v) then return end
+    return type(v)=="number" and v>5 and v<2000 and v or nil
+end
+local function line(x1,y1,x2,y2,c,alpha)
+    used=used+1
+    local l=lines[used]
+    if not l then
+        l={spot:CreateLine(nil,"BACKGROUND"),spot:CreateLine(nil,"ARTWORK")}
+        l[1]:SetThickness(5);l[2]:SetThickness(2.5)
+        lines[used]=l
+    end
+    for i=1,2 do
+        l[i]:SetStartPoint("CENTER",Minimap,x1,y1);l[i]:SetEndPoint("CENTER",Minimap,x2,y2)
+        l[i]:Show()
+    end
+    l[1]:SetColorTexture(0,0,0,.55*alpha);l[2]:SetColorTexture(c[1],c[2],c[3],alpha)
+end
+local function wipeLines(from)
+    for i=from,#lines do lines[i][1]:Hide();lines[i][2]:Hide() end
+end
+-- Returns where the line ends, and its direction there.
+local function trail(dt)
+    used=0
+    local view=A.route and yards()
+    if not view then return end
+    local path,s,x,y,how=A.route()
+    if not path then midX=nil;return end
+    -- A correction of the position slides in, it does not jump.
+    if midX and (x-midX)^2+(y-midY)^2<625 then
+        local t=1-math.exp(-dt/.1)
+        midX,midY=midX+(x-midX)*t,midY+(y-midY)*t
+    else midX,midY=x,y end
+    local w=Minimap:GetWidth()/2
+    local k,rim=w/view,w-8
+    local step=ns.RouteFollow.STEP
+    local c=how=="back" and colours.back or paints[saved().color] or colours.ahead
+    local alpha=how=="guess" and .7 or 1
+    local first=floor(s/step)+2
+    local px,py,ex,ey,dir=0,0,nil,nil,nil
+    for i=first,min(#path,first+floor(REACH/step)) do
+        -- North is up and west is left.
+        local qx,qy=(midY-path[i].y)*k,(path[i].x-midX)*k
+        local far=qx*qx+qy*qy
+        if far>INNER*INNER or ex then
+            local sx,sy=px,py
+            if not ex then local d=far^.5;sx,sy=qx/d*INNER,qy/d*INNER end
+            local out=far>rim*rim
+            if out then
+                local dx,dy=qx-sx,qy-sy
+                local a,b,e=dx*dx+dy*dy,sx*dx+sy*dy,sx*sx+sy*sy-rim*rim
+                local t=a>0 and max(0,min(1,(-b+max(0,b*b-a*e)^.5)/a)) or 0
+                qx,qy=sx+dx*t,sy+dy*t
+            end
+            if (qx-sx)^2+(qy-sy)^2>.04 then
+                line(sx,sy,qx,qy,c,alpha)
+                dir=math.atan2(-(qx-sx),qy-sy)
+            end
+            ex,ey,px,py=qx,qy,qx,qy
+            if out then break end
+        end
+    end
+    return ex,ey,dir
+end
 local function around(_,dt)
-    if not bearing or GetTime()-fresh>1.5 or not Minimap or not Minimap:IsVisible() then spot:Hide();return end
+    if not bearing or GetTime()-fresh>1.5 or not Minimap or not Minimap:IsVisible() then midX=nil;spot:Hide();return end
+    local ex,ey,dir=trail(dt)
+    wipeLines(used+1)
+    if ex and dir then
+        mark=mark and mark+wrap(dir-mark)*min(1,dt*12) or dir
+        spot:ClearAllPoints();spot:SetPoint("CENTER",Minimap,"CENTER",ex,ey)
+        cell(spot.art,wrap(mark))
+        return
+    end
     mark=mark and mark+wrap(bearing-mark)*min(1,dt*7) or bearing
     local r=Minimap:GetWidth()/2-7
     spot:ClearAllPoints()
@@ -246,7 +328,7 @@ function A.point(way,guess)
         spot:Hide();spot:SetScript("OnUpdate",around)
     end
     bearing,fresh=way,GetTime()
-    if not spot:IsShown() then mark=nil;spot:Show();around(nil,0) end
+    if not spot:IsShown() then mark,midX=nil,nil;spot:Show();around(nil,0) end
     local c=paints[saved().color] or colours.ahead
     spot.art:SetVertexColor(c[1],c[2],c[3],guess and .75 or 1)
 end

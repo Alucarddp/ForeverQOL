@@ -883,8 +883,8 @@ local function dungeonPage(p,features,y)
     action(c,"Reset arrow",16,-84,150,function() arrow.reset() end,p)
     switch(c,option("Lock the arrow in place",function() return arrow.locked() end,function(v) arrow.locked(v) end,
         "The arrow can no longer be dragged. Size, colour and opacity also apply to the waypoint arrow, which has a place of its own."),389,-83,p)
-    switch(c,option("Also point the way on the minimap",function() return arrow.compass()~=false end,function(v) arrow.compass(v) end,
-        "A small arrow at the edge of the minimap points the same way as the large one. Not while the minimap turns with you."),14,-123,p)
+    switch(c,option("Draw the route on the minimap",function() return arrow.compass()~=false end,function(v) arrow.compass(v) end,
+        "A line from you along the route, so you see the next corner coming. Not while the minimap turns with you."),14,-123,p)
     switch(c,option("Free the map marker in dungeons",function() return ForeverQOLDB.freeMarker~=false end,function(v) if v then ForeverQOLDB.freeMarker=nil else ForeverQOLDB.freeMarker=false end end,
         "The arrow needs the marker that a tracked quest or a waypoint uses. With this on, they let go of it in dungeons and get it back when you leave. Quests stay in your log and in your list."),389,-123,p)
     if not panel then return end

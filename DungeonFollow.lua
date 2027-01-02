@@ -82,6 +82,64 @@ local function nearest(path,f,from,to,bias)
     end
     return where,off
 end
+-- The path in equal steps, made once. For drawing it and for finding its corners.
+F.STEP=3
+function F.even(path)
+    if path.even then return path.even end
+    local out,k={},2
+    for at=0,path.length,F.STEP do
+        while k<#path and path[k].at<at do k=k+1 end
+        local a,b=path[k-1],path[k]
+        if not b then break end
+        local t=b.at>a.at and min(1,(at-a.at)/(b.at-a.at)) or 1
+        out[#out+1]={x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t}
+    end
+    local stop=path[#path]
+    if stop then out[#out+1]={x=stop.x,y=stop.y} end
+    path.even=out
+    return out
+end
+-- Corners: where the nine yards behind and the nine ahead differ by 45 degrees or more.
+-- One corner for each bend, at its sharpest spot. Positive is to the left.
+local SHARP=math.rad(45)
+function F.corners(path)
+    if path.corners then return path.corners end
+    local e,out,best=F.even(path),{},nil
+    for i=4,#e-3 do
+        local a,m,b=e[i-3],e[i],e[i+3]
+        local ax,ay,bx,by=m.x-a.x,m.y-a.y,b.x-m.x,b.y-m.y
+        local turn=0
+        if ax*ax+ay*ay>16 and bx*bx+by*by>16 then turn=math.atan2(ax*by-ay*bx,ax*bx+ay*by) end
+        if abs(turn)<SHARP then best=nil
+        elseif best and best.turn*turn>0 then
+            if abs(turn)>abs(best.turn) then best.turn,best.at=turn,(i-1)*F.STEP end
+        else best={turn=turn,at=(i-1)*F.STEP};out[#out+1]=best end
+    end
+    -- A step aside and back, such as around a mob, is no corner.
+    local kept,i={},1
+    while i<=#out do
+        local c,n=out[i],out[i+1]
+        local near=n and n.at-c.at<=24 and n.turn*c.turn<0
+        if near then
+            local p,q=c.at/F.STEP+1,n.at/F.STEP+1
+            local a,b,d=e[max(1,p-4)],e[q],e[min(#e,q+4)]
+            local ax,ay,bx,by=e[p].x-a.x,e[p].y-a.y,d.x-b.x,d.y-b.y
+            near=abs(math.atan2(ax*by-ay*bx,ax*bx+ay*by))<math.rad(35)
+        end
+        if near then i=i+2 else kept[#kept+1]=c;i=i+1 end
+    end
+    path.corners=kept
+    return kept
+end
+-- The next corner within reach: how far, and which way.
+function F.corner(g,reach,walked)
+    if not g.joined or g.lost then return end
+    for _,c in ipairs(F.corners(g.path)) do
+        local left=c.at-g.s-(walked or 0)
+        if left>reach then return end
+        if left>-2 then return max(0,left),c.turn end
+    end
+end
 -- Jump to a recorded point, used by the Prev and Next buttons.
 function F.seek(g,index)
     for _,p in ipairs(g.path) do
