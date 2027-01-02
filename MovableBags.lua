@@ -22,6 +22,19 @@ local function key(frame)
     end
 end
 local function allowed() return db and db.movableBags ~= false and not combat() end
+-- OneForAll moves the combined bag as well and keeps a place of its own. With both at
+-- it, the bag jumps between two places whenever the game lines up its windows, such as
+-- when somebody joins the party. So that bag is left to OneForAll while it does this.
+local function elsewhere(frame)
+    if frame ~= ContainerFrameCombinedBags or not frame.ofaMovable then return false end
+    local api = OneForAll_API
+    if type(api) == "table" and type(api.GetOption) == "function" then
+        local ok, value = pcall(api.GetOption, "moveWindows")
+        if ok and value ~= nil then return value == true end
+    end
+    local settings = type(OneForAllDB) == "table" and OneForAllDB.qol
+    return type(settings) == "table" and settings.moveWindows == true
+end
 local function save(entry)
     local frame = entry.frame
     local bag = key(frame)
@@ -47,7 +60,7 @@ local function stop(entry)
     refreshDragLayers(entry.frame)
 end
 local function restore(entry)
-    if not allowed() or entry.moving then return end
+    if not allowed() or entry.moving or elsewhere(entry.frame) then return end
     local bag = key(entry.frame)
     local position = bag and positions and positions[bag]
     if not position or not number(position.x) or not number(position.y) then return end
@@ -75,7 +88,7 @@ local function attach(frame)
     handle:EnableMouse(true)
     handle:RegisterForDrag("LeftButton")
     handle:SetScript("OnDragStart", function()
-        if not allowed() or not key(frame) then return end
+        if not allowed() or not key(frame) or elsewhere(frame) then return end
         frame:StartMoving()
         entry.moving = true
         refreshDragLayers(frame)
@@ -91,14 +104,22 @@ local function attach(frame)
         GameTooltip:Show()
     end)
     handle:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    frame:HookScript("OnShow", function() restore(entry) end)
+    frame:HookScript("OnShow", function()
+        -- OneForAll may have taken it over, or let go of it, since the last time.
+        if not combat() then handle:SetShown(db.movableBags ~= false and key(frame) ~= nil and not elsewhere(frame)) end
+        restore(entry)
+    end)
+    -- Also when it was OneForAll that moved it.
+    if frame == ContainerFrameCombinedBags and hooksecurefunc then
+        hooksecurefunc(frame, "StopMovingOrSizing", function() if not combat() then refreshDragLayers(frame) end end)
+    end
 end
 local function refresh()
     if not db or combat() then return end
     for i = 1, (NUM_CONTAINER_FRAMES or 13) do attach(_G["ContainerFrame" .. i]) end
     attach(ContainerFrameCombinedBags)
     for _, entry in pairs(entries) do
-        entry.handle:SetShown(db.movableBags ~= false and key(entry.frame) ~= nil)
+        entry.handle:SetShown(db.movableBags ~= false and key(entry.frame) ~= nil and not elsewhere(entry.frame))
         if entry.frame:IsShown() then restore(entry) end
     end
 end
@@ -118,7 +139,8 @@ ForeverQOLBagCommand = function(command)
         db.bagPositions[scope] = {}
         positions = db.bagPositions[scope]
         if UpdateContainerFrameAnchors then UpdateContainerFrameAnchors() end
-        say("Bag positions reset.")
+        say("Bag positions reset." .. (ContainerFrameCombinedBags and elsewhere(ContainerFrameCombinedBags)
+            and " The combined bag is placed by OneForAll: reset it there, or drag it by its title." or ""))
     elseif command == "toggle" or command == "on" or command == "off" then
         for _, entry in pairs(entries) do stop(entry) end
         if command == "toggle" then db.movableBags = db.movableBags == false
@@ -138,11 +160,20 @@ watcher:SetScript("OnEvent", function(_, event, addon)
     end
     if not db then return end
     if not scope then
-        local name = UnitName("player")
-        if not name then return end
-        scope = (GetRealmName() or "Unknown") .. ":" .. name
-        db.bagPositions[scope] = db.bagPositions[scope] or {}
-        positions = db.bagPositions[scope]
+        -- The realm has no name yet when the game starts, or another one than later, so
+        -- a place saved under it could get lost. The character's own number never changes.
+        local name, guid = UnitName("player"), UnitGUID("player")
+        if not name or not guid then return end
+        scope = guid
+        local all = db.bagPositions
+        if not all[scope] then
+            local old = {}
+            for _, realm in ipairs({"", GetRealmName() or "Unknown"}) do
+                for bag, place in pairs(all[realm .. ":" .. name] or {}) do old[bag] = place end
+            end
+            all[scope] = old
+        end
+        positions = all[scope]
     end
     if event == "PLAYER_REGEN_ENABLED" then
         for _, entry in pairs(entries) do stop(entry) end

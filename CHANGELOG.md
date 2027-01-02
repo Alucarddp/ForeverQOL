@@ -1,3 +1,8 @@
+# 0.1.472 - Bags stay where you put them
+
+- The combined bag no longer jumps between two places when someone joins or leaves the party. OneForAll moves that bag too; while it does, Forever QOL leaves it alone.
+- Bag positions are no longer lost when the game has no realm name yet at login.
+
 # 0.1.471 - The tracker knows which way you run
 
 - After a fight the position often ran off sideways or backwards for a few seconds, and the arrows with it. With the mouse steering, the tracker now knows that you run where the camera looks.
