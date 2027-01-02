@@ -266,7 +266,7 @@ local function trail(dt)
         midX,midY=midX+(x-midX)*t,midY+(y-midY)*t
     else midX,midY=x,y end
     local w=Minimap:GetWidth()/2
-    local k,rim=w/view,w-8
+    local k,rim=w/view,w-6
     local step=ns.RouteFollow.STEP
     local c=how=="back" and colours.back or paints[saved().color] or colours.ahead
     local alpha=how=="guess" and .7 or 1
@@ -303,14 +303,15 @@ local function around(_,dt)
     if ex and dir then
         mark=mark and mark+wrap(dir-mark)*min(1,dt*12) or dir
         spot:ClearAllPoints();spot:SetPoint("CENTER",Minimap,"CENTER",ex,ey)
-        cell(spot.art,wrap(mark))
+        -- At the end of a line it is only a tip. Alone at the edge it has to be found.
+        spot:SetSize(18,18);cell(spot.art,wrap(mark))
         return
     end
     mark=mark and mark+wrap(bearing-mark)*min(1,dt*7) or bearing
     local r=Minimap:GetWidth()/2-7
     spot:ClearAllPoints()
     spot:SetPoint("CENTER",Minimap,"CENTER",-sin(mark)*r,cos(mark)*r)
-    cell(spot.art,wrap(mark))
+    spot:SetSize(26,26);cell(spot.art,wrap(mark))
 end
 -- way: where to go as seen from above, in radians from north, positive to the west.
 -- guess: worked out without a fresh position, drawn slightly fainter.

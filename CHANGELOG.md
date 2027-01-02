@@ -1,3 +1,7 @@
+# 0.1.480 - Smaller arrow on the minimap
+
+- The arrow at the end of the route on the minimap is about 40% smaller.
+
 # 0.1.479 - The Deadmines
 
 - The Deadmines have a ready-made route, from the entrance to Edwin VanCleef, with Miner Johnson as an optional stop.
