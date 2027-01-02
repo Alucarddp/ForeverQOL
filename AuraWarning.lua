@@ -3,7 +3,7 @@
 local _,class=UnitClass("player")
 if class~="PALADIN" then return end
 local events=CreateFrame("Frame")
-local label,pending
+local label,pending,holder
 local function public(v) return not issecretvalue or not issecretvalue(v) end
 
 local function sameAura(unit,name)
@@ -50,21 +50,57 @@ local function warning()
     end
 end
 
+-- Above the stance buttons, or wherever he dragged it. In a frame of our own, since the
+-- buttons belong to the game.
+local function place(anchor)
+    local at=ForeverQOLDB.auraWarningAt
+    holder:ClearAllPoints()
+    if type(at)=="table" and type(at.x)=="number" and type(at.y)=="number" then
+        holder:SetPoint("CENTER",UIParent,"BOTTOMLEFT",at.x*UIParent:GetWidth(),at.y*UIParent:GetHeight())
+    else holder:SetPoint("BOTTOMLEFT",anchor,"TOPLEFT",-4,0) end
+end
+local function build(anchor)
+    holder=CreateFrame("Frame","ForeverQOLAuraWarning",UIParent)
+    holder:SetFrameStrata("MEDIUM"); holder:SetFrameLevel(20)
+    holder:SetMovable(true); holder:SetClampedToScreen(true); holder:EnableMouse(true)
+    holder:RegisterForDrag("LeftButton")
+    holder:SetScript("OnDragStart",function(self) GameTooltip:Hide(); self.moving=true; self:StartMoving() end)
+    holder:SetScript("OnDragStop",function(self)
+        if not self.moving then return end
+        self.moving=nil; self:StopMovingOrSizing()
+        local x,y=self:GetCenter()
+        local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+        if x and y and w>0 and h>0 then ForeverQOLDB.auraWarningAt={x=x/w,y=y/h} end
+        place(anchor)
+    end)
+    holder:SetScript("OnMouseUp",function(_,key)
+        if key=="RightButton" then ForeverQOLDB.auraWarningAt=nil; place(anchor) end
+    end)
+    holder:SetScript("OnEnter",function(self)
+        GameTooltip:SetOwner(self,"ANCHOR_TOP"); GameTooltip:SetText("Aura warning",1,.82,.25)
+        GameTooltip:AddLine("Drag to move it. Right-click puts it back above the stance buttons.",1,1,1,true); GameTooltip:Show()
+    end)
+    holder:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    label=holder:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    label:SetPoint("CENTER"); label:SetShadowOffset(1,-1)
+    place(anchor)
+end
 local function update()
     pending=nil
     local anchor=StanceButton1 or StanceBarFrame or StanceBar
     if not anchor then return end
     -- The read can fail when the client changes restricted state mid-update.
     local ok,message,r,g,b=pcall(warning)
-    if not ok or not message then if label then label:Hide() end; return end
-    if not label then
-        label=anchor:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-        label:SetPoint("BOTTOMLEFT",anchor,"TOPLEFT",0,2)
-        label:SetShadowOffset(1,-1)
+    -- Without a place of its own it goes with the buttons, also when those are hidden.
+    if not ok or not message or not ForeverQOLDB.auraWarningAt and not anchor:IsVisible() then
+        if holder and not holder.moving then holder:Hide() end
+        return
     end
+    if not holder then build(anchor) end
     label:SetText(message)
     label:SetTextColor(r,g,b)
-    label:Show()
+    holder:SetSize(math.max(30,label:GetStringWidth()+8),math.max(12,label:GetStringHeight()+4))
+    holder:Show()
 end
 local function queue()
     if not pending then pending=true; C_Timer.After(.3,update) end

@@ -39,7 +39,7 @@ local options={
         paladinOnly("Righteous Fury reminder in tank spec",flag("furyReminder"),put("furyReminder"),"Your frame glows orange when Righteous Fury is missing or has 10 minutes or less left. Scroll up over your frame to cast it. Needs scroll-up buffs over party frames."),
         paladinOnly("Aura bar warnings",flag("auraWarning"),function(v)
             if ForeverQOLSetAuraWarning then ForeverQOLSetAuraWarning(v) else ForeverQOLDB.auraWarning=v end
-        end,"Show when you have no aura selected or another Paladin is using the same aura."),
+        end,"Show when you have no aura selected or another Paladin is using the same aura. Drag the warning to move it, right-click it to put it back above the stance buttons."),
     },
     Bags={
         option("One combined bag, including reagents",function()

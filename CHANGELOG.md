@@ -1,3 +1,7 @@
+# 0.1.476 - Move the aura warning
+
+- The Paladin warning "Aura overlap" or "No aura" can be dragged anywhere. Right-click puts it back above the stance buttons.
+
 # 0.1.475 - Change the run from the boss screen
 
 - Where a dungeon has more than one run, the name at the top of the boss screen has a small arrow. Click it to pick another run.
