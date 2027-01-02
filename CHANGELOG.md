@@ -1,3 +1,9 @@
+# 0.1.477 - Scholomance jump run
+
+- Scholomance has a second run to choose: "Jump run". The arrow leads past the guards at the entrance and off the edge of the walkway into the room below, then to Rattlegore for the key and on to Darkmaster Gandling. It leaves out Jandice Barov and saves about 475 yards.
+- The drop costs about a fifth of your health. The full run is never led there.
+- Optional bosses you put on the full run, such as Kormok, are on the jump run too.
+
 # 0.1.476 - Move the aura warning
 
 - The Paladin warning "Aura overlap" or "No aura" can be dragged anywhere. Right-click puts it back above the stance buttons.

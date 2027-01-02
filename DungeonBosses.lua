@@ -300,7 +300,7 @@ function T.onRoute(id,b)
         local v=skips(id.."skip")[b.key]
         if v~=nil then return v end
         -- An optional boss you put on the full route is wanted here too.
-        if s.whole and b.optional and skips(id)[b.key]==true then return true end
+        if (s.whole or s.keep) and b.optional and skips(id)[b.key]==true then return true end
         return s.on[b.key]==true
     end
     local v=skips(id)[b.key]
@@ -1284,6 +1284,9 @@ local runs={[229]={
     [109]={
     {key="full",short="Full run",last="Shade of Eranikus",tip="The trolls on the balconies, Jammal'an the Prophet, then the dragons. The arrow knows the way to Morphaz and the Shade of Eranikus."},
     {key="skip",short="Shade skip run",last="Shade of Eranikus",skip=true,tip="Straight to Morphaz and the Shade of Eranikus, for Ysera's Tear. It leaves out the trolls and Jammal'an. A jump onto a ledge takes you past the dragonkin at the hall, any class can make it. Hunters dismiss their pet first. Walking in works too, then the arrow follows."}},
+    [289]={
+    {key="full",short="Full run",last="Darkmaster Gandling",tip="Jandice Barov first, then Rattlegore for the key and the rest of the school."},
+    {key="skip",short="Jump run",last="Darkmaster Gandling",skip=true,tip="Leaves out Jandice Barov. Go past the guards at the entrance and run off the edge of the walkway into the room below. It costs about a fifth of your health, any class can do it. Then Rattlegore for the key, and the rest as usual."}},
     [209]={
     {key="full",short="Full run",last="Chief Ukorz Sandscalp",tip="All bosses, with the prisoners on the pyramid. Weegli blows up the door to Chief Ukorz Sandscalp."},
     {key="skip",short="Pyramid skip run",last="Chief Ukorz Sandscalp",skip=true,tip="Leaves out the prisoners, Nekrum and Sezz'ziz. Stay on your mount, ride up the rock beside the closed door and jump onto the top of the wall, then go on over the door. Landed between the rock and the wall? Back up the rock, mount there and jump again."}}}
