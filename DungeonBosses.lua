@@ -331,7 +331,7 @@ function T.dead(id,b)
     if b.stop then return b==vaelan and b.was~=nil and b.was~="busy" and seal()~=b.was end
     local r=run()
     if r and r.map==id then
-        if r.uid~=killedRun then killedRun,killed,seen=r.uid,{},{} end
+        if r.uid~=killedRun then killedRun,killed,seen=r.uid,{},{};T.rareIs=nil end
         for _,kill in pairs(r.bosses or {}) do if text(kill.name) and (same(kill.name,b.name) or b.with and same(kill.name,b.with)) then return true end end
     end
     return killed[b.key]==true or r and r.map==id and type(r.found)=="table" and r.found[b.key]==true or false
@@ -340,6 +340,10 @@ end
 -- body tells, as long as someone in the group still has it targeted.
 -- Which rare this is: the one that belongs here, or the only one it can be.
 function T.whichRare(id)
+    -- Found with a click on his own portrait: then the game looked for that name only.
+    local a=T.asked
+    local b=a and a.boss and a.boss.rare and not a.was and GetTime()-a.at<.6 and a.boss or T.rareIs
+    if b and not T.dead(id,b) then return b end
     local f,one,n,best,near=T.lastFix,nil,0,nil,nil
     for _,b in ipairs(T.shown(id)) do
         if b.rare and not T.dead(id,b) then
@@ -677,7 +681,7 @@ local function crystal(id,b,f)
 end
 local function clear(id,c)
     local r=run()
-    if r and r.map==id and r.uid~=killedRun then killedRun,killed,seen=r.uid,{},{} end
+    if r and r.map==id and r.uid~=killedRun then killedRun,killed,seen=r.uid,{},{};T.rareIs=nil end
     c.near,killed[c.key]=nil,true
     if r and r.map==id then
         r.cleared=type(r.cleared)=="table" and r.cleared or {};r.cleared[c.key]=true
@@ -1160,17 +1164,56 @@ local function fetch(now)
         pcall(art.model.SetCreature,art.model,art.npc)
     end
 end
+local function skull() return ForeverQOLDB.bossSkull~=false end
 local function edge(c,r,g,b,a)
     for _,t in ipairs(c.edges) do t:SetColorTexture(r,g,b,a or 1) end
 end
 local function targeted(b)
     local who=text(read(UnitName,"target"))
-    return who and same(who,b.name) or false
+    if who then return same(who,b.name) end
+    -- Inside a dungeon the game keeps the name to itself. What the last click found counts
+    -- until the target changes.
+    return P.picked==b and read(UnitExists,"target")==true
+end
+-- Right before a click looks for somebody: what can be told afterwards depends on it.
+local function ask_for(b,down)
+    local a=T.asked
+    -- Pressing and letting go are one click. The game may have looked on the first already.
+    if not down and a and a.boss==b and GetTime()-a.at<1 then a.at=GetTime();return end
+    local fight=locked()
+    T.asked={boss=b,at=GetTime(),cleared=skull() and not fight,was=(fight or not skull()) and T.isRare("target")}
+    P.picked=nil
+end
+-- Whether that click found him. Nothing when the game leaves no way to tell. Without a
+-- boss: whether it found any rare.
+local function found(b)
+    local a,who=T.asked or {},text(read(UnitName,"target"))
+    if who and b then return same(who,b.name) end
+    if read(UnitExists,"target")~=true then return false end
+    local rare=T.isRare("target")
+    if not b then return rare end
+    if b.rare then
+        if not rare then return false end
+        -- Another rare may have been the target all along.
+        if a.was then return T.rareIs==b or nil end
+        return true
+    end
+    if rare then return false end
+    -- The click let go of the old target first, so whoever is there now is him.
+    return a.cleared and true or nil
+end
+-- Every rare of this dungeon in one go. One that is not there leaves the target as it is.
+local function sweep(list)
+    local names,size={},60
+    for _,b in ipairs(list) do
+        if b.rare and size+#b.name+14<250 then names[#names+1]="/targetexact "..b.name;size=size+#b.name+14 end
+    end
+    if not names[1] then return end
+    return "/cleartarget [nocombat]\n"..table.concat(names,"\n")..(skull() and "\n/tm [nocombat,harm,nodead] !8" or "")
 end
 -- Outside combat a click also puts a skull on the boss. The old target goes first, so
 -- the skull cannot land on it when the boss is out of range. "!" leaves a skull that is
 -- already there. In combat that would drop your target, so there a click only targets.
-local function skull() return ForeverQOLDB.bossSkull~=false end
 local function macro(b)
     -- A list learned from encounters may hold a shortened name.
     local line=(b.learned and "/target " or "/targetexact ")..b.name
@@ -1424,20 +1467,28 @@ local function cell(i)
     c.badge=c:CreateTexture(nil,"OVERLAY",nil,2);c.badge:SetPoint("BOTTOMRIGHT",-1,1);c.badge:SetSize(14,12)
     c.badge:SetColorTexture(0,0,0,.75)
     c.number=font(c,10,1,.86,.35);c.number:SetPoint("CENTER",c.badge,"CENTER",0,0)
+    c:SetScript("PreClick",function(self,button,down)
+        if button=="LeftButton" and self.boss and not P.sample then ask_for(self.boss,down) end
+    end)
     -- After the secure click has targeted the boss. Runs once, on release.
     c:SetScript("PostClick",function(self,button,down)
         if down then return end
         if P.sample then P.say("This is only an example",.75,.78,.86);return end
         local b,id=self.boss,ns.RouteBook.here()
         if not b or not id then return end
-        local twice=self.at and self.atBoss==b and GetTime()-self.at<.4 or false
+        -- Without a way to him there is no arrow: then it is somebody clicking until he is in range.
+        local twice=self.at and self.atBoss==b and GetTime()-self.at<.4 and (leads(b) or T.located(id,b)) and true or false
         if button=="RightButton" then
             if not IsShiftKeyDown() then loot(id,b);return end
             skip(id,b)
         elseif button~="LeftButton" then return
         elseif IsShiftKeyDown() or twice then lead(id,b)
         elseif T.dead(id,b) then P.say("Already dead this run",.6,.6,.6)
-        elseif targeted(b) then P.say("Found and targeted",.4,1,.5)
+        elseif found(b) then
+            P.picked,P.pickedAt=b,GetTime()
+            if b.rare then T.rareIs,seen[b.key]=b,true end
+            P.say(b.rare and b.name.." is up!" or "Found and targeted",.4,1,.5)
+        elseif found(b)==nil then P.say("Targeted, if he is in range",1,.82,.25)
         else P.say(T.located(id,b) and not leads(b) and "Not in range. Double-click: arrow" or "Not in range, or not up",1,.6,.45) end
         -- A second click soon after this one starts the arrow.
         if button=="LeftButton" and not IsShiftKeyDown() then self.at,self.atBoss=not twice and GetTime() or nil,b end
@@ -1733,6 +1784,31 @@ local function build()
     rule=frame:CreateTexture(nil,"ARTWORK");rule:SetHeight(1);rule:SetColorTexture(.62,.52,.30,.45)
     rule:SetPoint("TOPLEFT",PAD,-TOP+5);rule:SetPoint("TOPRIGHT",-PAD,-TOP+5)
     rareText=font(frame,10,1,.82,0);rareText:SetText("Rare and optional");rareText:SetJustifyH("LEFT")
+    -- Rares walk around. One click looks for all of them, as often as you like on the way in.
+    local f=CreateFrame("Button","ForeverQOLFindRare",frame,"SecureActionButtonTemplate,UIPanelButtonTemplate")
+    P.finder=f
+    if ForeverQOLStyleButton then ForeverQOLStyleButton(f) end
+    f:SetSize(66,17);f:SetText("Find rare")
+    f:RegisterForClicks("AnyDown","AnyUp");f:SetAttribute("type1","macro")
+    f:SetScript("PreClick",function(_,_,down) if not P.sample then ask_for(nil,down) end end)
+    f:SetScript("PostClick",function(_,key,down)
+        if down or key~="LeftButton" then return end
+        if P.sample then P.say("This is only an example",.75,.78,.86);return end
+        local id=ns.RouteBook.here()
+        if not id then return end
+        if not found(nil) then P.say("No rare in range",1,.6,.45);return end
+        local b=T.whichRare(id)
+        if b then P.picked,P.pickedAt,T.rareIs,seen[b.key]=b,GetTime(),b,true end
+        if read(UnitIsDead,"target")==true then P.say("That rare is dead",.6,.6,.6)
+        else P.say((b and b.name or "A rare").." is up: targeted",.4,1,.5) end
+    end)
+    f:HookScript("OnEnter",function(self)
+        tip(self);GameTooltip:SetText("Find rare",1,.82,.25)
+        GameTooltip:AddLine("Targets the rare that is up, as soon as the game has him in range. Click again while you run in, also in combat.",1,1,1,true)
+        for _,b in ipairs(P.list or {}) do if b.rare then GameTooltip:AddLine(b.name,.7,.76,.85) end end
+        GameTooltip:Show()
+    end)
+    f:HookScript("OnLeave",function() GameTooltip:Hide() end)
     local tick=0
     frame:SetScript("OnUpdate",function(_,dt)
         tick=tick+dt
@@ -1909,13 +1985,22 @@ function P.refresh()
     local step=SIZE+GAP
     local rows=math.ceil(P.main/COLS)
     local rareY=-TOP-rows*step-(rows>0 and 1 or 0)
+    -- The line above the rare ones is higher with the button in it.
+    local hunt=sweep(list)
+    local head=hunt and 20 or 14
+    if calm then
+        P.finder:SetShown(hunt~=nil)
+        local act=not sample and hunt or nil
+        if P.finder.act~=act then P.finder.act=act;P.finder:SetAttribute("macrotext1",act) end
+        P.finder:ClearAllPoints();P.finder:SetPoint("TOPRIGHT",-PAD,rareY+2)
+    end
     for i,b in ipairs(list) do
         local c=calm and cell(i) or cells[i]
         if not c then break end
         if calm then
             -- Only while nothing is locked: these buttons are protected.
             local k,y=i-1,-TOP
-            if i>P.main then k,y=i-1-P.main,rareY-14 end
+            if i>P.main then k,y=i-1-P.main,rareY-head end
             local px,py=PAD+(k%COLS)*step,y-floor(k/COLS)*step
             if c.px~=px or c.py~=py then c.px,c.py=px,py;c:ClearAllPoints();c:SetPoint("TOPLEFT",px,py) end
         end
@@ -1968,9 +2053,9 @@ function P.refresh()
     end
     if calm then for i=#list+1,#cells do cells[i]:Hide() end end
     local extra=#list-P.main
-    local y=extra>0 and rareY-14-math.ceil(extra/COLS)*step or rareY
+    local y=extra>0 and rareY-head-math.ceil(extra/COLS)*step or rareY
     if calm then
-        rareText:SetShown(extra>0);rareText:ClearAllPoints();rareText:SetPoint("TOPLEFT",PAD,rareY)
+        rareText:SetShown(extra>0);rareText:ClearAllPoints();rareText:SetPoint("TOPLEFT",PAD,hunt and rareY-2 or rareY)
         go:SetShown(P.done==true and not T.on)
         go:ClearAllPoints();go:SetPoint("TOPLEFT",PAD,y)
     end
@@ -2104,6 +2189,7 @@ local leftID,leftAt
 if ForeverQOLFarming then
     ForeverQOLFarming.onNewCopy=function()
         killed,killedRun,seen={},nil,{}
+        T.rareIs,T.asked,P.picked=nil,nil,nil
         T.passed=nil
         -- Counted as a new run, but you already said which one it is.
         local r,c=run(),ForeverQOLDB.runChoice
@@ -2163,7 +2249,11 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
         end
         return
     end
-    if event=="PLAYER_TARGET_CHANGED" then P.stale=true;spot("target");return end
+    if event=="PLAYER_TARGET_CHANGED" then
+        -- Not for the change that the click itself made.
+        if P.picked and GetTime()-(P.pickedAt or 0)>.3 then P.picked=nil end
+        P.stale=true;spot("target");return
+    end
     if event=="PLAYER_REGEN_DISABLED" then
         -- Last moment before the screen locks: let go of it if it is being dragged.
         if P.moving then P.moving=nil;frame:StopMovingOrSizing() end
@@ -2195,7 +2285,7 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
         L.update()
         P.preview(false);ns.RouteArrow.preview(false)
         T.finished=nil
-        if id~=leftID or not leftAt or GetTime()-leftAt>1800 then killed,seen={},{} end
+        if id~=leftID or not leftAt or GetTime()-leftAt>1800 then killed,seen={},{};T.rareIs,T.asked,P.picked=nil,nil,nil end
         if P.closed~=id then P.closed=nil end
         if id and T.list(id) then P.show() elseif frame then P.hide() end
         -- The gold log and the recorder settle first: they know whether it is a new run.

@@ -1,3 +1,10 @@
+# 0.1.473 - Find rare
+
+- The boss screen has a button "Find rare" in dungeons with rares. One click looks for all of them and targets the one that is up. Click it again while you run in, also in combat.
+- A click on a portrait tells the truth inside dungeons again. It said "Not in range, or not up" even when it had targeted the boss, because the game hides names there.
+- A rare found with a click on his portrait lights up on the screen and is ticked off when he dies.
+- Clicking a wandering rare quickly no longer counts as a double-click for the arrow.
+
 # 0.1.472 - Bags stay where you put them
 
 - The combined bag no longer jumps between two places when someone joins or leaves the party. OneForAll moves that bag too; while it does, Forever QOL leaves it alone.
