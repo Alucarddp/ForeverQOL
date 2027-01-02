@@ -1,3 +1,8 @@
+# 0.1.482 - Deadmines gunpowder in a group
+
+- The arrow moves on from the gunpowder when anyone in the group loots it, or when you walk on without it.
+- With a Rogue in the group it says that the Rogue can pick the iron door instead.
+
 # 0.1.481 - Deadmines corner
 
 - The Deadmines route follows the bend between the mast room and the Goblin Foundry instead of cutting through the rock.

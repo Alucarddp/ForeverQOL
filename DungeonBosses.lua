@@ -144,10 +144,11 @@ local wayOut={key="way out",name="Exit",label="Find exit",stop=true,here="The ex
 -- him, one on each side. The other three are passed anyway.
 local crystals={
     -- The Deadmines: the powder from the side cave fires the cannon that opens the iron
-    -- door. past: beyond that door neither is needed. item: in your bags, so done.
+    -- door. past: who walks on past here has dealt with it, one way or another: someone
+    -- else took the powder, or a Rogue picks the lock. item: looted by anyone, so done.
     [36]={
-    {key="gunpowder",name="Gunpowder",stop=true,boss="mr smite",item=5397,past=-671,here="Loot the small powder barrel",spot={x=-107.5,y=-617,z=13.9}},
-    {key="defias cannon",name="Defias Cannon",stop=true,boss="mr smite",past=-671,here="Fire it at the iron door",spot={x=-106.5,y=-653,z=7.9}}},
+    {key="gunpowder",name="Gunpowder",stop=true,boss="mr smite",item=5397,past=-636,here="Loot the small powder barrel",rogue="Loot it, or the Rogue picks the iron door",spot={x=-107.5,y=-617,z=13.9}},
+    {key="defias cannon",name="Defias Cannon",stop=true,boss="mr smite",past=-667,here="Fire it at the iron door",rogue="Fire it, or the Rogue picks the door",spot={x=-106.5,y=-653,z=7.9}}},
     [429]={
     {key="crystal north",name="North crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=95.5,y=706,z=-25}},
     {key="crystal south",name="South crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=-170.5,y=704.5,z=-24.8}}},
@@ -729,6 +730,17 @@ local function visit(id,f)
         end
     end
 end
+-- The powder in the bags of someone else counts as well: the chat tells who loots it.
+local looted=CreateFrame("Frame")
+looted:RegisterEvent("CHAT_MSG_LOOT")
+looted:SetScript("OnEvent",function(_,_,said)
+    local id=ns.RouteBook.here()
+    said=crystals[id or 0] and text(said)
+    if not said then return end
+    for _,c in ipairs(crystals[id]) do
+        if c.item and said:find("item:"..c.item..":",1,true) and not T.dead(id,c) then clear(id,c) end
+    end
+end)
 -- Another wing has other bosses, and its own first one.
 local function side(f)
     ns.RouteBook.at(f)
@@ -1016,6 +1028,7 @@ local function jump(id)
 end
 -- What to do at a boss once you are there.
 local function onSpot(b)
+    if b.rogue and T.inGroup and T.inGroup("ROGUE") then return b.rogue end
     local s=T.onLedge and T.shortcut(ns.RouteBook.here())
     return s and s.notes[b.key] or b.here
 end
@@ -1318,18 +1331,19 @@ function T.choose(id,key)
 end
 local ask
 local ASK,LINE=196,28
-local function hunter()
+function T.inGroup(wanted)
     for i=0,40 do
         local unit=i==0 and "player" or i<=4 and "party"..i or nil
         for _,u in ipairs({unit or false,i>0 and "raid"..i or false}) do
             if u then
                 local ok,_,class=pcall(UnitClass,u)
-                if ok and public(class) and class=="HUNTER" then return true end
+                if ok and public(class) and class==wanted then return true end
             end
         end
     end
     return false
 end
+local function hunter() return T.inGroup("HUNTER") end
 T.hunter=hunter
 local function buildAsk()
     -- The same frame as the boss screen, and as small.
