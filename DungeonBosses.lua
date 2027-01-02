@@ -156,7 +156,7 @@ local crystals={
     -- way out. last: of use once this boss is dead. cue: what the game says when it is pulled.
     -- through: who stands here has come through such a door.
     [3065]={
-    {key="lever",name="Lever",stop=true,boss="way out",last="durgen dirgehammer",reach=9,cue="heavy metal grinding",through={90,126,-7,7},here="Pull it, it opens the way out",spot={x=384,y=10,z=500.4}}},
+    {key="lever",name="Lever",stop=true,boss="way out",last="durgen dirgehammer",reach=9,cue="heavy metal grinding",through={90,126,-7,7},here="Pull it, it opens the way out",spot={x=387,y=11,z=500.2}}},
     [429]={
     {key="crystal north",name="North crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=95.5,y=706,z=-25}},
     {key="crystal south",name="South crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=-170.5,y=704.5,z=-24.8}}},

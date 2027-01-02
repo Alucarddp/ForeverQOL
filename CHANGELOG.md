@@ -1,3 +1,7 @@
+# 0.1.487 - Hall of Thanes, checked against a second run
+
+- The arrow stops closer to the lever, and one corridor follows the real path better.
+
 # 0.1.486 - On from the lever
 
 - In the Hall of Thanes the arrow goes on to the exit as soon as you step away from the lever, also when the message of the lever cannot be read.
