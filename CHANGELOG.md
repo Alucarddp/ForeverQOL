@@ -1,3 +1,8 @@
+# 0.1.486 - On from the lever
+
+- In the Hall of Thanes the arrow goes on to the exit as soon as you step away from the lever, also when the message of the lever cannot be read.
+- "Find exit" while the arrow points to the lever skips the lever.
+
 # 0.1.485 - The Hall of Thanes
 
 - The Hall of Thanes has a ready-made route: Faldrim Anvilmar, Magmatus, Plunder and Durgen Dirgehammer.

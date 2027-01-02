@@ -740,7 +740,10 @@ end
 -- A crystal counts as off once you were at it and walked on, alive and out of combat.
 -- The same goes for a ziggurat.
 local function visit(id,f)
+    local r=crystals[id] and run()
     for _,c in ipairs(crystals[id] or {}) do
+        -- Having been there counts for this run only.
+        if c.run~=(r and r.uid) then c.run,c.near=r and r.uid,nil end
         if read(UnitIsDeadOrGhost,"player") then c.near=nil
         else
             local d,up=apart(c,f)
@@ -748,7 +751,7 @@ local function visit(id,f)
             if (c.past and f.y<c.past or type(count)=="number" and count>0) and not T.dead(id,c) then clear(id,c)
             elseif c.through and f.x>c.through[1] and f.x<c.through[2] and f.y>c.through[3] and f.y<c.through[4] and not T.dead(id,c) then clear(id,c)
             elseif d<(c.reach or 16) and up<8 and (not c.last or T.dead(id,{key=c.last,name=c.last})) then c.near=true
-            elseif d>32 and c.near and not InCombatLockdown() then
+            elseif d>(c.reach and c.reach+8 or 32) and c.near and not InCombatLockdown() then
                 clear(id,c)
             end
         end
@@ -765,6 +768,11 @@ looted:SetScript("OnEvent",function(_,_,said)
         if c.item and said:find("item:"..c.item..":",1,true) and not T.dead(id,c) then clear(id,c) end
     end
 end)
+-- By hand: the lever is pulled already, or he does not want it.
+function T.pastLever(id)
+    local c=T.target()
+    if c and c.boss=="way out" and not T.dead(id,c) then clear(id,c);return true end
+end
 -- Another wing has other bosses, and its own first one.
 local function side(f)
     ns.RouteBook.at(f)
@@ -778,13 +786,28 @@ function T.near(f)
 end
 -- The crystal in a ziggurat breaks with the last acolyte, and the whole dungeon hears it.
 local yell=CreateFrame("Frame")
-for _,e in ipairs({"CHAT_MSG_MONSTER_YELL","CHAT_MSG_MONSTER_EMOTE","CHAT_MSG_RAID_BOSS_EMOTE","CHAT_MSG_MONSTER_SAY","CHAT_MSG_SYSTEM"}) do pcall(yell.RegisterEvent,yell,e) end
+yell:RegisterEvent("CHAT_MSG_MONSTER_YELL")
+-- What the game itself says, in whatever kind of message. Not what players write.
+local told=CreateFrame("Frame")
+for _,e in ipairs({"MONSTER_EMOTE","MONSTER_SAY","MONSTER_YELL","MONSTER_PARTY","MONSTER_WHISPER","RAID_BOSS_EMOTE","RAID_BOSS_WHISPER","SYSTEM",
+    "BG_SYSTEM_NEUTRAL","BG_SYSTEM_ALLIANCE","BG_SYSTEM_HORDE","TEXT_EMOTE","EMOTE","OPENING","IGNORED","COMBAT_MISC_INFO","TRADESKILLS"}) do
+    pcall(told.RegisterEvent,told,"CHAT_MSG_"..e)
+end
+for _,e in ipairs({"RAID_BOSS_EMOTE","RAID_BOSS_WHISPER","UI_INFO_MESSAGE"}) do pcall(told.RegisterEvent,told,e) end
+-- These come from the game alone. When the words are hidden, one of them next to the
+-- lever is reason enough.
+local sure={CHAT_MSG_MONSTER_EMOTE=1,CHAT_MSG_RAID_BOSS_EMOTE=1,CHAT_MSG_BG_SYSTEM_NEUTRAL=1,RAID_BOSS_EMOTE=1}
+told:SetScript("OnEvent",function(_,event,a,b)
+    local id=ns.RouteBook.here()
+    for _,c in ipairs(crystals[id or 0] or {}) do
+        if c.cue and not T.dead(id,c) then
+            local said=text(event=="UI_INFO_MESSAGE" and b or a)
+            if said and said:lower():find(c.cue,1,true) or not said and a~=nil and not public(a) and sure[event] and c.near and not InCombatLockdown() then clear(id,c) end
+        end
+    end
+end)
 yell:SetScript("OnEvent",function(_,_,said)
     said=text(said)
-    local id=said and ns.RouteBook.here()
-    for _,c in ipairs(crystals[id or 0] or {}) do
-        if c.cue and said:lower():find(c.cue,1,true) and not T.dead(id,c) then clear(id,c) end
-    end
     if not said or not said:find("Ash'ari",1,true) or ns.RouteBook.here()~=329 then return end
     for _,c in ipairs(crystals[329]) do if c.near and not T.dead(329,c) then clear(329,c);return end end
 end)
@@ -1893,7 +1916,8 @@ local function build()
         e:SetScript("OnClick",function()
             if P.sample then P.say("This is only an example",.75,.78,.86);return end
             -- Vaelan came up by himself: a click sends him away and the bosses go on.
-            if T.target()==b and T.manual~=b then T.passed=T.passed or {};T.passed[b.key]=true;T.replan=true
+            if b==wayOut and T.pastLever(ns.RouteBook.here()) then P.say("On to the exit.")
+            elseif T.target()==b and T.manual~=b then T.passed=T.passed or {};T.passed[b.key]=true;T.replan=true
             elseif T.target()==b or T.manual==b then T.off() else T.start(b) end
             P.refresh()
         end)
