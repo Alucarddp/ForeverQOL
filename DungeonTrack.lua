@@ -26,6 +26,7 @@ local STEADY=.0004
 local DRIFT=.5         -- how fast an old camera distance stops counting, per second
 local USUAL,SPREAD=.93,.14 -- camera distance as a share of the zoom, and how far off that is
 T.GOOD,T.ROUGH=3.5,8
+T.HIDDEN=1.5    -- yards per second that a remembered speed may be off
 local function wrap(v) return atan2(sin(v),cos(v)) end
 local function clone(m)
     local c={}
@@ -264,10 +265,22 @@ local function solve(q0,m0,zoom,list)
     end
 end
 
+-- Walking this way from now on, as far as anybody can tell. Forgets what was learned.
+local function heading(s,off,var)
+    local m=s.P
+    for i=1,N do m[6][i],m[i][6]=0,0 end
+    s.off,m[6][6]=off,var
+end
+-- Backing up has a speed of its own, on foot and on a mount.
+local function backing(v) return v and v>4.3 and v<4.7 end
 -- Move the estimate forward. speed is the game's own movement speed. steer is
 -- true while the mouse turns camera and character together.
-function T.predict(s,now,speed,steer,zoom)
+-- usual: the speed seen before, for when the game hides it in combat but still tells
+-- that the player moves.
+function T.predict(s,now,speed,steer,zoom,usual)
     if not s.on then return end
+    local hidden=not speed and usual
+    speed=speed or usual
     local dt=now-s.t
     if dt<=0 then return end
     if dt>2 then T.lose(s);return end
@@ -278,9 +291,16 @@ function T.predict(s,now,speed,steer,zoom)
     end
     local m=s.P
     local moving=speed and speed>.5
-    -- Setting off: mostly forwards, but it may as well be a sidestep.
-    if moving and not s.going then m[6][6]=max(m[6][6],.5) end
-    s.going=moving
+    local back=moving and backing(speed) or false
+    if moving and steer and (not s.going or not s.led or back~=s.back or speed>5 and abs(s.off)>1.9) then
+        -- The mouse turns the character along with the camera, so he runs where it looks,
+        -- or straight back. What was learned before, in a fight for instance, says nothing.
+        heading(s,back and math.pi or 0,.3)
+    elseif moving and not s.going then
+        -- Setting off: mostly forwards, but it may as well be a sidestep.
+        m[6][6]=max(m[6][6],.5)
+    end
+    s.going,s.back,s.led=moving,back,steer
     if moving then
         if now-s.angleAt>.4 then
             -- No marker lately, so the direction is unknown: stay put and
@@ -303,7 +323,7 @@ function T.predict(s,now,speed,steer,zoom)
         end
     end
     -- An unknown speed still allows a run, never a teleport.
-    local q=speed and (moving and .5 or .02) or 4
+    local q=speed and (moving and (hidden and T.HIDDEN or .5) or .02) or 4
     m[1][1],m[2][2]=m[1][1]+q*q*dt,m[2][2]+q*q*dt
     q=speed and (moving and 1.6 or .05) or 2
     m[3][3]=m[3][3]+q*q*dt

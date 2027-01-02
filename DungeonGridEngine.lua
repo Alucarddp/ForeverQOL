@@ -295,9 +295,13 @@ local function speedNow()
     local v=P.read(GetUnitSpeed,"player")
     if P.number(v) then
         walking=v>0
+        if v>8 and P.read(IsMounted)==true then E.ride=v end
         return v
     end
     if proven and walking==false then return 0 end
+    -- Riding through a fight goes as fast as before it. On foot he steps back and
+    -- aside too much for that: there the markers alone do better.
+    if walking and E.ride and P.read(IsMounted)==true then return nil,E.ride end
 end
 function ns.RouteWalking() return walking end
 -- The marker needs a few frames to reach its new place, how many depends on the
@@ -338,7 +342,8 @@ local function screenTick(now,st,taxi)
     local zoom=P.read(GetCameraZoom)
     if not P.number(zoom) or zoom<0 or zoom>100 then zoom=nil end
     if trk then
-        T.predict(trk,now,speedNow(),P.read(IsMouselooking) and true or false,zoom)
+        local speed,usual=speedNow()
+        T.predict(trk,now,speed,P.read(IsMouselooking) and true or false,zoom,usual)
         -- The floor of the ready-made route saves a marker or two, and shows
         -- when a low ceiling has pushed the camera in.
         local G=ns.RouteGraph

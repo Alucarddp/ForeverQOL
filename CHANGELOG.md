@@ -1,3 +1,9 @@
+# 0.1.471 - The tracker knows which way you run
+
+- After a fight the position often ran off sideways or backwards for a few seconds, and the arrows with it. With the mouse steering, the tracker now knows that you run where the camera looks.
+- Riding through monsters in combat keeps the position. The game hides your speed there, so the tracker uses the speed of your mount from before.
+- Zul'Farrak pyramid skip: the hints at the jump now say to stay on the mount and to jump onto the top of the wall, which is how the fastest runs did it.
+
 # 0.1.470 - Only my party
 
 - The Buff assignments window has a check box "Only my party". It shows only the classes that are with you now, or just your own when you are alone. It works in both styles and in a raid.

@@ -1199,7 +1199,7 @@ local runs={[229]={
     {key="skip",short="Shade skip run",last="Shade of Eranikus",skip=true,tip="Straight to Morphaz and the Shade of Eranikus, for Ysera's Tear. It leaves out the trolls and Jammal'an. A jump onto a ledge takes you past the dragonkin at the hall, any class can make it. Hunters dismiss their pet first. Walking in works too, then the arrow follows."}},
     [209]={
     {key="full",short="Full run",last="Chief Ukorz Sandscalp",tip="All bosses, with the prisoners on the pyramid. Weegli blows up the door to Chief Ukorz Sandscalp."},
-    {key="skip",short="Pyramid skip run",last="Chief Ukorz Sandscalp",skip=true,tip="Leaves out the prisoners, Nekrum and Sezz'ziz. Climb up beside the closed door on foot, summon your mount on top and jump onto the ledge, then walk on over the door. It can take a few tries."}}}
+    {key="skip",short="Pyramid skip run",last="Chief Ukorz Sandscalp",skip=true,tip="Leaves out the prisoners, Nekrum and Sezz'ziz. Stay on your mount, ride up the rock beside the closed door and jump onto the top of the wall, then go on over the door. Landed between the rock and the wall? Back up the rock, mount there and jump again."}}}
 function T.choice(id)
     local c=ForeverQOLDB and ForeverQOLDB.runChoice
     if type(c)~="table" or c.map~=id then return end
