@@ -1192,6 +1192,18 @@ local function fetch(now)
     end
 end
 local function skull() return ForeverQOLDB.bossSkull~=false end
+-- A line of one pixel around something.
+local function rim(c)
+    local out={}
+    for k=1,4 do
+        local t=c:CreateTexture(nil,"OVERLAY");out[k]=t
+        if k==1 then t:SetPoint("TOPLEFT");t:SetPoint("TOPRIGHT");t:SetHeight(1)
+        elseif k==2 then t:SetPoint("BOTTOMLEFT");t:SetPoint("BOTTOMRIGHT");t:SetHeight(1)
+        elseif k==3 then t:SetPoint("TOPLEFT");t:SetPoint("BOTTOMLEFT");t:SetWidth(1)
+        else t:SetPoint("TOPRIGHT");t:SetPoint("BOTTOMRIGHT");t:SetWidth(1) end
+    end
+    return out
+end
 local function edge(c,r,g,b,a)
     for _,t in ipairs(c.edges) do t:SetColorTexture(r,g,b,a or 1) end
 end
@@ -1249,12 +1261,17 @@ local function macro(b)
     return line
 end
 local function button(parent,label,wide)
-    local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
-    if ForeverQOLStyleButton then ForeverQOLStyleButton(b) end
-    b:SetSize(wide,22);b:SetText(label)
-    -- The shared style leaves a margin that is too wide for a single letter.
-    local caption=wide<30 and b:GetFontString()
-    if caption then caption:ClearAllPoints();caption:SetPoint("CENTER");caption:SetWidth(wide) end
+    -- Dark with a thin gold line, as the rest of this screen.
+    local b=CreateFrame("Button",nil,parent)
+    b:SetSize(wide,22)
+    b.back=b:CreateTexture(nil,"BACKGROUND");b.back:SetAllPoints()
+    b.edges=rim(b);edge(b,.60,.51,.34,.6)
+    local words=font(b,11,.93,.90,.82);words:SetPoint("LEFT",2,0);words:SetPoint("RIGHT",-2,0);words:SetJustifyH("CENTER")
+    b:SetFontString(words);b:SetText(label)
+    local function calm() b.back:SetColorTexture(.09,.085,.075,.9);edge(b,.60,.51,.34,.6) end
+    calm()
+    b:HookScript("OnEnter",function() b.back:SetColorTexture(.30,.24,.10,.95);edge(b,1,.82,.25,.9) end)
+    b:HookScript("OnLeave",calm);b:HookScript("OnHide",calm)
     return b
 end
 -- Which run it is -----------------------------------------------------------
@@ -1285,6 +1302,7 @@ function T.choose(id,key)
     T.dirty,T.replan,P.stale,P.orderMap=true,true,true,nil
 end
 local ask
+local ASK,LINE=196,28
 local function hunter()
     for i=0,40 do
         local unit=i==0 and "player" or i<=4 and "party"..i or nil
@@ -1303,22 +1321,33 @@ local function buildAsk()
     ask=CreateFrame("Frame","ForeverQOLRunChoice",UIParent,"BackdropTemplate")
     ask:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
         tile=true,tileSize=16,edgeSize=12,insets={left=3,right=3,top=3,bottom=3}})
-    ask:SetSize(196,140)
+    ask:SetSize(ASK,110)
     ask:SetFrameStrata("DIALOG");ask:SetToplevel(true);ask:EnableMouse(true);ask:SetClampedToScreen(true)
     ask:SetMovable(true);ask:RegisterForDrag("LeftButton")
-    ask:SetScript("OnDragStart",ask.StartMoving)
+    ask:SetScript("OnDragStart",function(self) if not self.docked then self.moving=true;self:StartMoving() end end)
     ask:SetScript("OnDragStop",function(self)
-        self:StopMovingOrSizing()
+        if not self.moving then return end
+        self.moving=nil;self:StopMovingOrSizing()
         local x,y,s=self:GetLeft(),self:GetTop(),self:GetScale()
         if x and y then ForeverQOLDB.runChoiceAt={x=x*s,y=y*s} end
     end)
-    local title=font(ask,12,1,.82,0);title:SetPoint("TOPLEFT",PAD,-8);title:SetText("Which run is this?")
+    local title=font(ask,12,1,.82,0);title:SetPoint("TOPLEFT",PAD,-8);title:SetText("Which run?")
     local x=CreateFrame("Button",nil,ask,"UIPanelCloseButton");x:SetSize(18,18);x:SetPoint("TOPRIGHT",-4,-4)
     x:SetScript("OnClick",function() ask.open=nil;ask:Hide() end)
     ask.rows={}
     for i=1,3 do
-        local b=button(ask,"",196-PAD*2)
-        b:SetHeight(20);b:SetPoint("TOPLEFT",PAD,-28-(i-1)*24)
+        -- A line of a list: the chosen one has a gold bar, the one under the mouse lights up.
+        local b=CreateFrame("Button",nil,ask);b:SetSize(ASK-12,LINE-2);b:SetPoint("TOPLEFT",6,-27-(i-1)*LINE)
+        b.back=b:CreateTexture(nil,"BACKGROUND");b.back:SetAllPoints()
+        b.bar=b:CreateTexture(nil,"ARTWORK");b.bar:SetColorTexture(1,.82,.25,1);b.bar:SetWidth(3)
+        b.bar:SetPoint("TOPLEFT");b.bar:SetPoint("BOTTOMLEFT")
+        b.words=font(b,13);b.words:SetPoint("LEFT",11,0);b.words:SetJustifyH("LEFT");b:SetFontString(b.words)
+        function b.paint(over)
+            local on=b.option and T.choice(ask.map)==b.option
+            b.bar:SetShown(on or false)
+            if over then b.back:SetColorTexture(1,.80,.25,.20) else b.back:SetColorTexture(1,1,1,on and .09 or .05) end
+            if on or over then b.words:SetTextColor(1,.86,.40) else b.words:SetTextColor(.94,.95,1) end
+        end
         b:SetScript("OnClick",function(self)
             local id=ns.RouteBook.here()
             ask.open=nil;ask:Hide()
@@ -1326,48 +1355,62 @@ local function buildAsk()
             T.pick(id,self.option)
         end)
         b:SetScript("OnEnter",function(self)
+            self.paint(true)
             GameTooltip:SetOwner(self,"ANCHOR_RIGHT");GameTooltip:SetText(self.option.short,1,.82,.25)
             GameTooltip:AddLine(self.option.tip,1,1,1,true)
             GameTooltip:AddLine("The arrow starts right away.",.4,1,.5,true);GameTooltip:Show()
         end)
-        b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        b:SetScript("OnLeave",function(self) self.paint();GameTooltip:Hide() end)
         ask.rows[i]=b
     end
-    ask.note=font(ask,10);ask.note:SetPoint("TOPLEFT",PAD,-101)
-    local never=CreateFrame("Button",nil,ask);never:SetSize(100,14);never:SetPoint("BOTTOMLEFT",PAD,8)
-    never.text=font(never,10,.62,.68,.76);never.text:SetPoint("LEFT");never.text:SetText("Do not ask again")
-    never:SetScript("OnEnter",function(self) self.text:SetTextColor(1,1,1) end)
-    never:SetScript("OnLeave",function(self) self.text:SetTextColor(.62,.68,.76) end)
-    never:SetScript("OnClick",function()
-        ForeverQOLDB.askRun=false;ask.open=nil;ask:Hide()
-        print("FQ Routes - You are no longer asked which run it is. /fqroute run opens the question, the cog of the boss screen switches it back on.")
+    -- At the end of a line that needs something you may not have.
+    ask.note=font(ask,10,1,.60,.45)
+    local always=CreateFrame("Button",nil,ask);always:SetSize(ASK-PAD*2,18);always:SetPoint("BOTTOMLEFT",PAD,7)
+    local box=CreateFrame("Frame",nil,always);box:SetSize(13,13);box:SetPoint("LEFT")
+    local back=box:CreateTexture(nil,"BACKGROUND");back:SetAllPoints();back:SetColorTexture(0,0,0,.7)
+    box.edges=rim(box);edge(box,.75,.65,.42,1)
+    always.tick=box:CreateTexture(nil,"OVERLAY",nil,2);always.tick:SetSize(15,15);always.tick:SetPoint("CENTER",1,1)
+    always.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    always.text=font(always,11,.86,.88,.92);always.text:SetPoint("LEFT",box,"RIGHT",6,0);always.text:SetText("Ask when I walk in")
+    function always.paint() always.tick:SetShown(ForeverQOLDB.askRun~=false) end
+    always:SetScript("OnEnter",function(self)
+        self.text:SetTextColor(1,.86,.40)
+        GameTooltip:SetOwner(self,"ANCHOR_RIGHT");GameTooltip:SetText("Ask when I walk in",1,.82,.25)
+        GameTooltip:AddLine("Without it, click the name at the top of the boss screen to pick or change the run.",1,1,1,true);GameTooltip:Show()
     end)
-    ask.never=never
+    always:SetScript("OnLeave",function(self) self.text:SetTextColor(.86,.88,.92);GameTooltip:Hide() end)
+    always:SetScript("OnClick",function()
+        if ForeverQOLDB.askRun==false then ForeverQOLDB.askRun=nil else ForeverQOLDB.askRun=false end
+        always.paint()
+    end)
+    ask.always=always
+    -- Opened from the boss screen it is a menu: a click elsewhere closes it.
+    ask:SetScript("OnEvent",function(self)
+        if self.docked and not self:IsMouseOver() and not P.name:IsMouseOver() then self.open=nil;self:Hide() end
+    end)
     local tick=0
     function ask.update()
         if ask.map~=ns.RouteBook.here() then ask.open=nil;ask:Hide();return end
-        if ask.map~=229 then
-            ask.note:SetText(ask.map==209 and "Skip run: a jump on your mount" or "Skip run: a jump from a ledge");ask.note:SetTextColor(.62,.68,.76)
-            return
-        end
-        local have=hunter()
-        ask.note:SetText(have and "Hunter in your group" or "Skip run: no Hunter in your group")
-        ask.note:SetTextColor(have and .45 or 1,have and 1 or .60,have and .55 or .45)
+        ask.note:SetText(ask.map==229 and not hunter() and "no Hunter" or "")
     end
     ask:SetScript("OnUpdate",function(_,dt)
         tick=tick+dt
         if tick>=1 then tick=0;ask.update() end
     end)
-    ask:SetScript("OnHide",function() GameTooltip:Hide() end)
+    ask:SetScript("OnShow",function(self) if self.docked then pcall(self.RegisterEvent,self,"GLOBAL_MOUSE_DOWN") end end)
+    ask:SetScript("OnHide",function(self) pcall(self.UnregisterEvent,self,"GLOBAL_MOUSE_DOWN");GameTooltip:Hide() end)
     ask:Hide()
 end
 -- Size, background and place, taken from the boss screen.
 local function dressAsk()
     local v,s,at=P.shade(),P.size(),ForeverQOLDB.runChoiceAt
+    -- On top of the boss screen nothing may shine through.
+    if ask.docked then v=.96 end
     ask:SetBackdropColor(.03,.03,.035,v)
     ask:SetBackdropBorderColor(.62,.58,.50,v==0 and 0 or .3+.7*v)
     ask:SetScale(s);ask:ClearAllPoints()
-    if type(at)=="table" and type(at.x)=="number" and type(at.y)=="number" then ask:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",at.x/s,at.y/s)
+    if ask.docked then ask:SetPoint("TOPLEFT",P.name,"BOTTOMLEFT",-PAD,-1)
+    elseif type(at)=="table" and type(at.x)=="number" and type(at.y)=="number" then ask:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",at.x/s,at.y/s)
     else ask:SetPoint("TOP",UIParent,"TOP",0,-170/s) end
 end
 function T.hasRuns(id) return id and runs[id]~=nil or false end
@@ -1379,21 +1422,22 @@ function T.pick(id,option)
     P.refresh()
     P.say(T.on and option.short..": follow the arrow" or option.short.." it is",.4,1,.5)
 end
-function T.ask(force)
+function T.ask(force,docked)
     local id=ns.RouteBook.here()
     local list=id and runs[id]
     if not list then return false end
     if not force and (ForeverQOLDB.askRun==false or ForeverQOLDB.dungeonPanel==false or P.closed==id) then return false end
     if not ask then buildAsk() end
-    ask.map,ask.open=id,true
+    if ask:IsShown() then ask:Hide() end
+    ask.map,ask.open,ask.docked=id,true,docked
     for i,b in ipairs(ask.rows) do
         local o=list[i]
         b.option=o;b:SetShown(o~=nil)
-        if o then b:SetText(o.short) end
+        if o then b:SetText(o.short);b.paint() end
+        if o and o.skip then ask.note:SetParent(b);ask.note:ClearAllPoints();ask.note:SetPoint("RIGHT",b,"RIGHT",-7,0) end
     end
-    local short=(3-#list)*24
-    ask:SetHeight(140-short);ask.note:ClearAllPoints();ask.note:SetPoint("TOPLEFT",PAD,-101+short)
-    dressAsk();ask.update()
+    ask:SetHeight(27+#list*LINE+29)
+    ask.always.paint();dressAsk();ask.update()
     -- Never in the way of a fight. It comes back after that.
     ask:SetShown(force or not InCombatLockdown())
     return true
@@ -1477,14 +1521,7 @@ local function cell(i)
     -- Thick frame around the boss that is selected or targeted.
     c.halo=c:CreateTexture(nil,"BACKGROUND",nil,-2)
     c.halo:SetPoint("TOPLEFT",-2,2);c.halo:SetPoint("BOTTOMRIGHT",2,-2);c.halo:Hide()
-    c.edges={}
-    for k=1,4 do
-        local t=c:CreateTexture(nil,"OVERLAY");c.edges[k]=t
-        if k==1 then t:SetPoint("TOPLEFT");t:SetPoint("TOPRIGHT");t:SetHeight(1)
-        elseif k==2 then t:SetPoint("BOTTOMLEFT");t:SetPoint("BOTTOMRIGHT");t:SetHeight(1)
-        elseif k==3 then t:SetPoint("TOPLEFT");t:SetPoint("BOTTOMLEFT");t:SetWidth(1)
-        else t:SetPoint("TOPRIGHT");t:SetPoint("BOTTOMRIGHT");t:SetWidth(1) end
-    end
+    c.edges=rim(c)
     c.tick=c:CreateTexture(nil,"OVERLAY",nil,2);c.tick:SetSize(18,18);c.tick:SetPoint("CENTER",0,0)
     c.tick:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
     -- This boss can drop an item from the player's dungeon target list.
@@ -1685,12 +1722,30 @@ local function build()
         P.place()
     end)
     titleText=font(frame,12,1,.82,0);titleText:SetPoint("TOPLEFT",PAD,-8);titleText:SetWidth(WIDE-PAD-62);titleText:SetJustifyH("LEFT")
+    -- Where there is more than one run, the name opens the choice.
+    local name=CreateFrame("Button",nil,frame);P.name=name;name:SetPoint("TOPLEFT",PAD,-5);name:SetSize(WIDE-PAD-62,19)
+    name.arrow=name:CreateTexture(nil,"OVERLAY");name.arrow:SetSize(12,12)
+    name.arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow");name.arrow:SetRotation(-math.pi/2)
+    name:RegisterForDrag("LeftButton")
+    name:SetScript("OnDragStart",function() frame:GetScript("OnDragStart")(frame) end)
+    name:SetScript("OnDragStop",function() frame:GetScript("OnDragStop")(frame) end)
+    name:SetScript("OnClick",function()
+        GameTooltip:Hide()
+        if P.sample or not T.hasRuns(ns.RouteBook.here()) then return end
+        if ask and ask:IsShown() and ask.docked then ask.open=nil;ask:Hide() else T.ask(true,true) end
+    end)
+    name:SetScript("OnEnter",function(self)
+        if P.sample or not T.hasRuns(ns.RouteBook.here()) then return end
+        titleText:SetTextColor(1,1,1);tip(self)
+        GameTooltip:SetText("Change the run",1,.82,.25);GameTooltip:AddLine("The bosses, their order and the arrow follow the run you pick.",1,1,1,true);GameTooltip:Show()
+    end)
+    name:SetScript("OnLeave",function() titleText:SetTextColor(1,.82,0);GameTooltip:Hide() end)
     local x=CreateFrame("Button",nil,frame,"UIPanelCloseButton");x:SetSize(18,18);x:SetPoint("TOPRIGHT",-4,-4)
     local cog=CreateFrame("Button",nil,frame);cog:SetSize(13,13);cog:SetPoint("RIGHT",x,"LEFT",-4,0)
     cog:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton")
     cog:SetHighlightTexture("Interface\\Buttons\\UI-OptionsButton","ADD")
     cog:SetScript("OnClick",options)
-    cog:SetScript("OnEnter",function(self) tip(self);GameTooltip:SetText("New run, arrow, skull mark, background and size",1,.82,0);GameTooltip:Show() end)
+    cog:SetScript("OnEnter",function(self) tip(self);GameTooltip:SetText("New run, which run, arrow, skull mark, background and size",1,.82,0);GameTooltip:Show() end)
     cog:SetScript("OnLeave",function() GameTooltip:Hide() end)
     again=CreateFrame("Button",nil,frame);again:SetSize(16,16);again:SetPoint("RIGHT",cog,"LEFT",-3,0)
     again.icon=ForeverQOLCreateSettingsIcon(again,"Reset",16);again.icon:SetPoint("CENTER")
@@ -1732,7 +1787,7 @@ local function build()
     end)
     status:SetScript("OnLeave",function() GameTooltip:Hide() end)
     -- Only there once every boss on the route is dead.
-    go=CreateFrame("Button",nil,frame,"UIPanelButtonTemplate");go:SetSize(WIDE-PAD*2,20);go:SetText("Start a new run");go:Hide()
+    go=button(frame,"Start a new run",WIDE-PAD*2);go:SetHeight(20);go:Hide()
     go:SetScript("OnClick",restart)
     P.lead=button(frame,"Start route",(WIDE-PAD*2-4)/2);P.lead:SetHeight(20)
     P.lead:SetScript("OnClick",function()
@@ -1774,11 +1829,6 @@ local function build()
         end)
         e:SetScript("OnLeave",function() GameTooltip:Hide() end)
     end
-    -- Half as wide as other buttons, so the words get nearly all of it.
-    for _,half in ipairs({P.lead,extras[1]}) do
-        local words=half:GetFontString()
-        if words then words:ClearAllPoints();words:SetPoint("LEFT",2,0);words:SetPoint("RIGHT",-2,0) end
-    end
     foot={}
     for i,name in ipairs({"Time","Bosses","Gold"}) do
         local h=font(frame,10,1,.82,0);h:SetText(name)
@@ -1812,10 +1862,14 @@ local function build()
     rule:SetPoint("TOPLEFT",PAD,-TOP+5);rule:SetPoint("TOPRIGHT",-PAD,-TOP+5)
     rareText=font(frame,10,1,.82,0);rareText:SetText("Rare and optional");rareText:SetJustifyH("LEFT")
     -- Rares walk around. One click looks for all of them, as often as you like on the way in.
-    local f=CreateFrame("Button","ForeverQOLFindRare",frame,"SecureActionButtonTemplate,UIPanelButtonTemplate")
+    local f=CreateFrame("Button","ForeverQOLFindRare",frame,"SecureActionButtonTemplate")
     P.finder=f
-    if ForeverQOLStyleButton then ForeverQOLStyleButton(f) end
-    f:SetSize(66,17);f:SetText("Find rare")
+    -- A spyglass after the last of them, the same size as a portrait.
+    f:SetSize(SIZE,SIZE)
+    local glass=f:CreateTexture(nil,"ARTWORK");glass:SetPoint("TOPLEFT",1,-1);glass:SetPoint("BOTTOMRIGHT",-1,1)
+    glass:SetTexture("Interface\\Icons\\INV_Misc_Spyglass_03");glass:SetTexCoord(.08,.92,.08,.92)
+    f.edges=rim(f);edge(f,1,.80,.25,.9)
+    local shine=f:CreateTexture(nil,"HIGHLIGHT");shine:SetAllPoints();shine:SetColorTexture(1,1,1,.22)
     f:RegisterForClicks("AnyDown","AnyUp");f:SetAttribute("type1","macro")
     f:SetScript("PreClick",function(_,_,down) if not P.sample then ask_for(nil,down) end end)
     f:SetScript("PostClick",function(_,key,down)
@@ -1846,7 +1900,10 @@ local function build()
         if tick<.5 and not T.dirty and not P.stale then return end
         tick=0;P.refresh()
     end)
-    frame:HookScript("OnHide",function() if ns.BossLoot then ns.BossLoot.hide() end end)
+    frame:HookScript("OnHide",function()
+        if ns.BossLoot then ns.BossLoot.hide() end
+        if ask and ask.docked then ask.open=nil;ask:Hide() end
+    end)
     buildGrip()
     P.place()
     frame:Hide()
@@ -1856,7 +1913,7 @@ local function arrange()
     measure()
     local inner=WIDE-PAD*2
     frame:SetWidth(WIDE)
-    titleText:SetWidth(WIDE-PAD-62)
+    titleText:SetWidth(WIDE-PAD-62);P.name:SetWidth(WIDE-PAD-62)
     status:SetWidth(inner);status.text:SetWidth(inner-13);go:SetWidth(inner)
     local on=ForeverQOLDB.bossPanelInfo~=false
     for i,pair in ipairs(foot) do
@@ -1995,6 +2052,10 @@ function P.refresh()
     T.dirty,P.stale=nil,nil
     local chosen=not sample and T.choice(id)
     titleText:SetText(chosen and chosen.short or not sample and ns.RouteBook.side(id) or ns.RouteBook.name(id))
+    local runs=not sample and T.hasRuns(id)
+    P.name.arrow:SetShown(runs)
+    titleText:SetWidth(WIDE-PAD-62-(runs and 13 or 0))
+    if runs then P.name.arrow:ClearAllPoints();P.name.arrow:SetPoint("LEFT",min(WIDE-PAD-74,titleText:GetStringWidth()+1),-1) end
     -- Red while it waits for the second click.
     if P.sure and GetTime()<P.sure then again.icon:SetVertexColor(1,.35,.25)
     elseif again.over then again.icon:SetVertexColor(1,1,1)
@@ -2012,14 +2073,15 @@ function P.refresh()
     local step=SIZE+GAP
     local rows=math.ceil(P.main/COLS)
     local rareY=-TOP-rows*step-(rows>0 and 1 or 0)
-    -- The line above the rare ones is higher with the button in it.
     local hunt=sweep(list)
-    local head=hunt and 20 or 14
+    local head=14
+    local extra=#list-P.main
     if calm then
         P.finder:SetShown(hunt~=nil)
         local act=not sample and hunt or nil
         if P.finder.act~=act then P.finder.act=act;P.finder:SetAttribute("macrotext1",act) end
-        P.finder:ClearAllPoints();P.finder:SetPoint("TOPRIGHT",-PAD,rareY+2)
+        P.finder:ClearAllPoints();P.finder:SetPoint("TOPLEFT",PAD+(extra%COLS)*step,rareY-head-floor(extra/COLS)*step)
+        if hunt then extra=extra+1 end
     end
     for i,b in ipairs(list) do
         local c=calm and cell(i) or cells[i]
@@ -2079,10 +2141,10 @@ function P.refresh()
         if calm then c:Show() end
     end
     if calm then for i=#list+1,#cells do cells[i]:Hide() end end
-    local extra=#list-P.main
+    extra=#list-P.main+(hunt and 1 or 0)
     local y=extra>0 and rareY-head-math.ceil(extra/COLS)*step or rareY
     if calm then
-        rareText:SetShown(extra>0);rareText:ClearAllPoints();rareText:SetPoint("TOPLEFT",PAD,hunt and rareY-2 or rareY)
+        rareText:SetShown(extra>0);rareText:ClearAllPoints();rareText:SetPoint("TOPLEFT",PAD,rareY)
         go:SetShown(P.done==true and not T.on)
         go:ClearAllPoints();go:SetPoint("TOPLEFT",PAD,y)
     end
@@ -2293,7 +2355,7 @@ events:SetScript("OnEvent",function(_,event,encounter,name,_,_,success)
         T.fight=nil
         local b=T.atSilent() or was and was.boss
         if b and was and b==T.target() and GetTime()-was.at>=10 and read(UnitIsDeadOrGhost,"player")==false then T.pass(b) end
-        if ask and ask.open then ask:Show() end
+        if ask and ask.open and not ask.docked then ask:Show() end
         if not P.due then return end
         local hide,show=P.hideDue,P.showDue
         P.due,P.hideDue,P.showDue=nil,nil,nil

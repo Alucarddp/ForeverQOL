@@ -1,3 +1,10 @@
+# 0.1.475 - Change the run from the boss screen
+
+- Where a dungeon has more than one run, the name at the top of the boss screen has a small arrow. Click it to pick another run.
+- The question which run it is looks calmer: a plain list with a gold bar at the current run, and a tick box "Ask when I walk in" instead of the faint "Do not ask again".
+- "Find rare" is now a spyglass after the last rare, as large as a portrait. The text no longer gets cut off.
+- The buttons of the boss screen are dark with a thin gold line instead of blue.
+
 # 0.1.474 - See the corner coming
 
 - The minimap shows the route itself: a line from you to the edge, with the arrow where it ends. Blue means back to the route. Settings, Dungeon arrow: "Draw the route on the minimap".
