@@ -1,3 +1,7 @@
+# 0.1.481 - Deadmines corner
+
+- The Deadmines route follows the bend between the mast room and the Goblin Foundry instead of cutting through the rock.
+
 # 0.1.480 - Smaller arrow on the minimap
 
 - The arrow at the end of the route on the minimap is about 40% smaller.
