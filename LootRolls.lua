@@ -403,6 +403,17 @@ local function toggleWindow()
     if window and window:IsShown() then window:Hide() else ForeverQOLOpenLootRolls() end
 end
 
+-- The dice can go for whoever has another addon for this. The window stays: /fqolrolls.
+function ForeverQOLLootDice()
+    local settings=prefs()
+    return not settings or settings.dice~=false
+end
+function ForeverQOLSetLootDice(value)
+    local settings=prefs()
+    if settings then settings.dice=not not value end
+    if toggle then toggle:SetShown(ForeverQOLLootDice()) end
+end
+
 local function build()
     window=CreateFrame("Frame","ForeverQOLLootRolls",UIParent,"BackdropTemplate")
     local settings=prefs()
@@ -508,9 +519,11 @@ local function build()
         if buffs() then GameTooltip:AddLine("Right-click: class buff assignments",1,1,1) end
         if bosses() then GameTooltip:AddLine(ns.DungeonPanel.isShown() and "Shift + right-click: hide the boss screen" or "Shift + right-click: open the boss screen",1,1,1) end
         GameTooltip:AddLine("Shift + left-drag to move",.75,.8,.9)
+        GameTooltip:AddLine("To hide this button: Settings, General",.75,.8,.9)
         GameTooltip:Show()
     end)
     toggle:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    toggle:SetShown(ForeverQOLLootDice())
     local line=window:CreateTexture(nil,"ARTWORK")
     line:SetPoint("TOPLEFT",8,-25); line:SetPoint("TOPRIGHT",-8,-25)
     line:SetHeight(1); line:SetColorTexture(.42,.56,.70,.9)

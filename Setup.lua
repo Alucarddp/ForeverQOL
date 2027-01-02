@@ -60,8 +60,8 @@ local parts={
         {"Best quest reward","Marks the reward that sells for the most.",{{"Tooltips","Highlight highest-value quest reward"}}},
     }},
     {id="town",name="Groups and town",icon="INV_Misc_GroupLooking",detail="Find a group faster, and spend less time at vendors.",rows={
-        {"Compact group finder","A short list with role filters. Shift-click whispers the leader.",{{"Group Finder","Compact group search"},{"Group Finder","Shift-click whisper"}}},
-        {"Spam filter","Hides adverts in the group finder.",{{"Group Finder","Spam filter"}}},
+        {"Compact group finder","A short list without adverts. Shift-click whispers the leader.",{{"Group Finder","Compact group search"},{"Group Finder","Shift-click whisper"},{"Group Finder","Spam filter"}}},
+        {"Loot rolls","A window with who rolled what, and a dice button to open it.",{{"General","Dice button for loot rolls"},{"General","Open loot rolls by itself"}}},
         {"Sell grey items","Sells your junk when you open a vendor.",{{"General","Sell grey junk at vendors"}}},
         {"Skip small talk","Goes straight to the bank or shop window.",{{"General","Quick banker and vendor dialogue"}}},
         {"Recipe help","Cost of a recipe, and a button that buys its reagents.",{{"Professions","Instant recipe price totals (hold Shift)"},{"Professions","Buy recipe reagents at vendors"}}},

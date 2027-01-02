@@ -60,7 +60,7 @@ local function groupFrame(unit,raid)
 end
 local holder,expires,anchor
 local function update()
-    if not IsInGroup() then holder=nil; badge:Hide(); return end
+    if not IsInGroup() or ForeverQOLDB and ForeverQOLDB.oathTimer==false then holder=nil; badge:Hide(); return end
     if select(2,UnitClass("player"))~="PALADIN" then badge:Hide(); return end
     local name=safe(C_Spell and C_Spell.GetSpellName,spellID) or "Oath of Light"
     local raid=IsInRaid()

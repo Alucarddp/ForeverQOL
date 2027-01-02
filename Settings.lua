@@ -28,6 +28,11 @@ local options={
         option("Sell grey junk at vendors",flag("autoSellJunk"),toggle("autoSellJunk","ForeverQOLToggleAutoSell"),"Waits while Polestar, Mastercraft or OneForAll sells your greys, because they keep the ones you still need."),
         option("Notify me of party level-ups",flag("partyLevelGrats"),toggle("partyLevelGrats","ForeverQOLToggleLevelGrats"),"A chat message when someone in your party gains a level, with a link that prepares your congratulations."),
         option("Open loot rolls by itself",function() return ForeverQOLLootRollAutoOpen and ForeverQOLLootRollAutoOpen() or false end,function(v) if ForeverQOLSetLootRollAutoOpen then ForeverQOLSetLootRollAutoOpen(v) end end,"Opens the loot roll window when something is rolled for. You can always open it with /fqolrolls."),
+        option("Dice button for loot rolls",function() return not ForeverQOLLootDice or ForeverQOLLootDice() end,function(v) if ForeverQOLSetLootDice then ForeverQOLSetLootDice(v) end end,"The small dice on your screen. Turn it off when another addon shows your rolls. /fqolrolls still opens the window."),
+        option("Tell the party when I reset dungeons",flag("resetMessage"),put("resetMessage"),"Passes the reset message on to your party chat when you are the leader."),
+        option("Lua error button",flag("errorButton"),function(v) ForeverQOLSetErrorButton(v) end,"A button that appears when an addon has an error. Turn it off when another addon collects your errors."),
+        option("Shift-drag the damage meter",flag("moveDamageMeter"),put("moveDamageMeter"),"Hold Shift to move or resize the game's own damage meter. After turning it off, type /reload to have the meter back where Edit Mode puts it."),
+        paladinOnly("Oath of Light countdown",flag("oathTimer"),put("oathTimer"),"Time left on your Oath of Light next to the party frame of whoever has it, in the last 15 minutes."),
     },
     Buffing={
         option("Scroll-up party buff queue",flag("partyBlessings"),toggle("partyBlessings","ForeverQOLTogglePartyBlessings"),"Refresh eligible Priest buffs and your own normal Paladin blessings at 15 minutes remaining. Buffs lasting 15 minutes or less refresh at half duration. Scroll up once per buff outside combat."),
@@ -87,6 +92,8 @@ local options={
         option("Instant recipe price totals (hold Shift)",flag("reagentPrices"),function(v) ForeverQOLSetReagentPrices(v) end),
         option("Buy recipe reagents at vendors",flag("merchantReagents"),function(v) ForeverQOLSetMerchantReagents(v) end),
         option("Crafting batch timer",flag("craftingTimer"),put("craftingTimer")),
+        option("Multi-Enchant button",flag("multiEnchant"),put("multiEnchant"),"A button next to Enchant that also confirms replacing the old enchant. Shows from the next time you open the window."),
+        option("Weapon stone and oil helper",flag("weaponPicker"),put("weaponPicker"),"Shows your weapons when you use a sharpening stone, weightstone or oil, so you can click the one to apply it to."),
         option("Shift-hover trainer item comparisons",flag("trainerCompare"),put("trainerCompare")),
     },
     ["FQ Upgrades"]={},
@@ -289,17 +296,18 @@ local function switch(parent,entry,x,y,page,description)
     row:SetSize(description and 742 or 365,description and 60 or 40)
     row:SetPoint("TOPLEFT",x,y)
     local label=text(row,entry.label,4,0,description and 678 or 286,description and "GameFontHighlight" or "GameFontHighlightSmall")
-    label:SetHeight(description and 21 or 30); label:SetWordWrap(true); label:SetMaxLines(2); label:SetTextColor(.92,.95,1)
+    local tight=page.tight
+    label:SetHeight(description and 21 or tight and 26 or 30); label:SetWordWrap(true); label:SetMaxLines(2); label:SetTextColor(.92,.95,1)
     if description then
         local detail=text(row,description,4,-24,678,"GameFontHighlightSmall")
         detail:SetTextColor(.67,.78,.90); detail:SetWordWrap(true); detail:SetMaxLines(2)
     end
-    divider(row,4,description and -53 or -35,description and 728 or 350)
+    divider(row,4,description and -53 or tight and -29 or -35,description and 728 or 350)
     local b=CreateFrame("Button",nil,row,"BackdropTemplate")
-    b:SetPoint("TOPRIGHT",-9,description and -7 or -2)
+    b:SetPoint("TOPRIGHT",tight and -11 or -9,description and -7 or tight and 0 or -2)
     background(b)
     local knob=b:CreateTexture(nil,"ARTWORK")
-    b:SetSize(30,30)
+    b:SetSize(tight and 26 or 30,tight and 26 or 30)
     b:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
     b:SetHighlightTexture("Interface\\Buttons\\UI-CheckBox-Highlight")
     knob:SetAllPoints(b)
@@ -918,7 +926,7 @@ local function dungeonPage(p,features,y)
         local inside=panel.here()
         again:SetText(inside and panel.isShown() and "Close boss screen" or "Open boss screen")
         again:SetEnabled(inside and not combat())
-        note:SetText(inside and "Also: Shift + right-click the loot rolls dice." or "Works in a dungeon with a boss screen.")
+        note:SetText(inside and (not ForeverQOLLootDice or ForeverQOLLootDice()) and "Also: Shift + right-click the loot rolls dice." or inside and "Also: /fqroute bosses" or "Works in a dungeon with a boss screen.")
     end
 end
 local function buildPage(name)
@@ -934,7 +942,7 @@ local function buildPage(name)
         return p
     end
     local entries=options[name]
-    if name=="Buffing" then
+    if name=="Buffing" or name=="General" then
         entries={}
         for _,entry in ipairs(options[name]) do
             if not entry.class or entry.class==ForeverQOLBuffClass() then entries[#entries+1]=entry end
@@ -943,12 +951,14 @@ local function buildPage(name)
     local rows=math.ceil(#entries/2)
     local info=explained[name]
     -- The assignments below leave room for three normal rows.
-    local step=name=="Buffing" and rows>3 and 35 or 42
+    local step=name=="General" and 32 or name=="Buffing" and rows>3 and 35 or 42
     local height=info and 46+#entries*60 or rows*step+(step==42 and 48 or 50)
     if name=="Bags" then height=height+40 end
     local features
     if #entries>0 then
         local c=card(p.frame,"Features",0,height,name); features=c
+        -- Many switches on this page, so its rows are lower.
+        p.tight=name=="General"
         for i,entry in ipairs(entries) do
             if info then
                 switch(c,entry,16,-43-(i-1)*60,p,explain[entry.label] or entry.hint or "")
@@ -956,6 +966,7 @@ local function buildPage(name)
                 switch(c,entry,16+((i-1)%2)*375,(step==42 and -46 or -43)-math.floor((i-1)/2)*step,p)
             end
         end
+        p.tight=nil
     end
     local y=-height-(name=="Buffing" and (step==42 and 10 or 8) or 16)
     if name=="Buffing" then assignments(p.frame,p,y)

@@ -1899,7 +1899,7 @@ local function build()
         GameTooltip:Show()
     end)
     again:SetScript("OnLeave",function(self) self.over=nil;P.refresh();GameTooltip:Hide() end)
-    x:SetScript("OnClick",function() if P.sample then P.preview(false);return end;P.closed=ns.RouteBook.here() or true;P.hide();print("FQ Routes - Shift + right-click the loot rolls dice or type /fqroute bosses to open this screen again."..(T.on and " /fqroute arrow off stops the arrow." or "")) end)
+    x:SetScript("OnClick",function() if P.sample then P.preview(false);return end;P.closed=ns.RouteBook.here() or true;P.hide();print("FQ Routes - "..((not ForeverQOLLootDice or ForeverQOLLootDice()) and "Shift + right-click the loot rolls dice or type" or "Type").." /fqroute bosses to open this screen again."..(T.on and " /fqroute arrow off stops the arrow." or "")) end)
     status=CreateFrame("Button",nil,frame);status:SetSize(WIDE-PAD*2,14)
     status.text=font(status,10,.75,.75,.75);status.text:SetPoint("LEFT",13,0);status.text:SetWidth(WIDE-PAD*2-13);status.text:SetJustifyH("LEFT")
     -- Green, orange or red: does the arrow know where you are?

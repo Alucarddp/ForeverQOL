@@ -9,6 +9,7 @@ local pattern = "^" .. literal(formatText:sub(1, startPos - 1)) .. ".+" .. liter
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("CHAT_MSG_SYSTEM")
 frame:SetScript("OnEvent", function(_, _, message)
+    if ForeverQOLDB and ForeverQOLDB.resetMessage==false then return end
     if not IsInGroup() or IsInRaid() or not UnitIsGroupLeader("player") then return end
     if issecretvalue and issecretvalue(message) then return end
     if type(message) ~= "string" or not message:match(pattern) then return end

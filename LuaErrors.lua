@@ -68,6 +68,11 @@ badge:SetScript("OnDragStop", function(self)
         ForeverQOLDB.errorButtonPosition = {point = point, relativePoint = relativePoint, x = x, y = y}
     end
 end)
+-- Off for whoever has another addon for this. The errors are still in the bug report.
+function ForeverQOLSetErrorButton(on)
+    ForeverQOLDB.errorButton = on and true or false
+    badge:SetShown(on and #records > 0)
+end
 local positionLoader = CreateFrame("Frame")
 positionLoader:RegisterEvent("ADDON_LOADED")
 positionLoader:SetScript("OnEvent", function(_, _, addon)
@@ -230,7 +235,7 @@ local function capture(message, stack, locals, context)
         seen[key] = #records
     end
     badge:SetText("Lua errors: " .. total)
-    badge:Show()
+    badge:SetShown(not ForeverQOLDB or ForeverQOLDB.errorButton~=false)
     -- Not while the report is selected for copying.
     if viewer:IsShown() and not whole then render() end
 end

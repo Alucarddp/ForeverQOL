@@ -1,3 +1,10 @@
+# 0.1.490 - A switch for everything on your screen
+
+- For anyone who has another addon for the same thing. New in Settings, General: the dice button for loot rolls, the Lua error button, moving the damage meter with Shift, the party message when you reset dungeons, and the Oath of Light countdown (Paladin).
+- New in Settings, Professions: the Multi-Enchant button and the helper for weapon stones and oils.
+- Everything stays on until you turn it off. Without the dice, /fqolrolls still opens the loot rolls and /fqroute bosses the boss screen.
+- Loot rolls are in the welcome setup as well.
+
 # 0.1.489 - Shadowfang Keep
 
 - Shadowfang Keep has a ready-made route past all eight bosses, from Rethilgore to Archmage Arugal.

@@ -44,6 +44,7 @@ local function prepareItem(id, link)
     if wake then wake() end
     -- Every new item use replaces the context, including crates/material targets.
     preparedItem,weaponItem=nil,nil
+    if ForeverQOLDB and ForeverQOLDB.weaponPicker==false then return end
     if MerchantFrame and MerchantFrame:IsShown() then return end
     -- The bag click is observed AFTER use: the last item may already be gone.
     -- Never pass an empty slot or restricted item value to GetItemInfo.

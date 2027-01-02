@@ -3,6 +3,8 @@ local watcher = CreateFrame("Frame")
 local entries, positions = {}, nil
 local hookedOwner
 local function combat() return InCombatLockdown and InCombatLockdown() end
+-- Off: the meter is left alone completely, Edit Mode or another addon places it.
+local function off() return ForeverQOLDB ~= nil and ForeverQOLDB.moveDamageMeter == false end
 local function number(value)
     return not (issecretvalue and issecretvalue(value)) and type(value) == "number"
         and value == value and value > -math.huge and value < math.huge
@@ -36,7 +38,7 @@ local function stop(entry)
     if entry.resize then entry.resize:SetShown(IsShiftKeyDown() and not editing()) end
 end
 local function restore(entry)
-    if combat() or editing() or entry.moving or not positions then return end
+    if off() or combat() or editing() or entry.moving or not positions then return end
     local position = positions[entry.index]
     if not position or not number(position.x) or not number(position.y) then return end
     local frame = entry.target
@@ -57,7 +59,7 @@ local function restore(entry)
         position.x * width * rootScale / scale, position.y * height * rootScale / scale)
 end
 local function attach(window, index)
-    if not window or entries[window] or combat() then return end
+    if not window or entries[window] or combat() or off() then return end
     local target = window
     if not target then return end
     target:SetMovable(true)
@@ -127,7 +129,7 @@ local function refresh()
         for i = 1, 3 do attach(_G["DamageMeterSessionWindow" .. i], i) end
     end
     for _, entry in pairs(entries) do
-        local enabled = not combat() and not editing() and (entry.moving or IsShiftKeyDown())
+        local enabled = not off() and not combat() and not editing() and (entry.moving or IsShiftKeyDown())
         entry.handle:EnableMouse(enabled)
         local minimized = entry.target.IsMinimized and entry.target:IsMinimized()
         entry.resize:SetShown(enabled and not minimized)

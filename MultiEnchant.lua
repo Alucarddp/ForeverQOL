@@ -36,7 +36,7 @@ local function attach()
         return create:IsVisible() and create:GetText() == (ENCHANT or "Enchant")
     end
     local function refresh()
-        button:SetShown(selected())
+        button:SetShown(selected() and (not ForeverQOLDB or ForeverQOLDB.multiEnchant~=false))
         button:SetEnabled(create:IsEnabled() and not InCombatLockdown())
     end
     local deadline
