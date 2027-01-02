@@ -53,6 +53,9 @@ local bosses={
     [36]={{"Rhahk'Zor",644},{"Sneed",643},{"Gilnid",1763},{"Mr. Smite",646},{"Captain Greenskin",647},{"Edwin VanCleef",639},{"Cookie",645},{"Miner Johnson",3586,O}},
     [33]={{"Rethilgore",3914},{"Razorclaw the Butcher",3886},{"Baron Silverlaine",3887},{"Commander Springvale",4278},{"Odo the Blindwatcher",4279},
         {"Fenrus the Devourer",4274},{"Wolf Master Nandos",3927},{"Archmage Arugal",4275},{"Deathsworn Captain",3872,O}},
+    [189]={{"Interrogator Vishas",3983},{"Bloodmage Thalnos",4543},{"Ironspine",6489,O},{"Azshir the Sleepless",6490,O},{"Fallen Champion",6488,O},
+        {"Houndmaster Loksey",3974},{"Arcanist Doan",6487},{"Herod",3975},
+        {"High Inquisitor Fairbanks",4542,O},{"Scarlet Commander Mograine",3976},{"High Inquisitor Whitemane",3977}},
     [48]={{"Ghamoo-ra",4887},{"Lady Sarevess",4831},{"Gelihast",6243},{"Lorgus Jett",12902},{"Old Serra'kis",4830},{"Twilight Lord Kelris",4832},{"Aku'mai",4829}},
     [90]={{"Grubbis",7361},{"Viscous Fallout",7079},{"Electrocutioner 6000",6235},{"Crowd Pummeler 9-60",6229},{"Mekgineer Thermaplugg",7800},{"Dark Iron Ambassador",6228,O}},
     [47]={{"Roogug",6168},{"Aggem Thorncurse",4424},{"Death Speaker Jargba",4428},{"Overlord Ramtusk",4420},{"Agathelos the Raging",4422},{"Charlga Razorflank",4421},
@@ -64,7 +67,8 @@ local bosses={
 -- Rare and summoned bosses only show on the side they belong to.
 local rareSide={skul="living",["postmaster malown"]="living",["ezra grimm"]="living",
     ["crimson hammersmith"]="living",stonespine="undead",["black guard swordsmith"]="undead"}
-local wings={[229]={{"lbrs",9},{"ubrs",8}},[329]={{"living",6},{"undead",6}},[429]={{"dme",5},{"dmw",7},{"dmn",7}}}
+local wings={[229]={{"lbrs",9},{"ubrs",8}},[329]={{"living",6},{"undead",6}},[429]={{"dme",5},{"dmw",7},{"dmn",7}},
+    [189]={{"smgy",5},{"smlib",2},{"smarm",1},{"smcath",3}}}
 local function norm(s) return (s:lower():gsub("[^%w%s]",""):gsub("%s+"," ")) end
 -- Encounters can use a shorter name, such as Kirtonos, and stored route labels
 -- are cut off after 24 characters.
@@ -89,7 +93,7 @@ T.faces={["saltspine"]=260322,["shadetooth"]=260325,["relic guardian"]=260326,
 -- Rares by the game's own marking: inside a dungeon that can be read, a name cannot.
 T.rares={["jed runewatcher"]=1,["bruegal ironknuckle"]=1,skul=1,stonespine=1,["hearthsinger forresten"]=1,dustwraith=1,zerillis=1,["sandarr dunereaver"]=1,
     ["meshlok the harvester"]=1,tsuzee=1,["miner johnson"]=1,["deathsworn captain"]=1,["dark iron ambassador"]=1,["blind hunter"]=1,["earthcaller halmgar"]=1,
-    ragglesnout=1,["deviate faerie dragon"]=1,["panzor the invincible"]=1}
+    ragglesnout=1,["deviate faerie dragon"]=1,["panzor the invincible"]=1,ironspine=1,["azshir the sleepless"]=1,["fallen champion"]=1}
 -- The game reports the other bosses when they die. These it never does.
 T.silent={["solakar flamewreath"]=1,["goraluk anvilcrack"]=1,["postmaster malown"]=1,["death knight darkreaver"]=1,["chorush the observer"]=1}
 T.reported={skul=1,stonespine=1,["hearthsinger forresten"]=1}
@@ -118,7 +122,7 @@ local needs={[429]={["immolthar"]="All 5 crystals must be off",
     [109]={["shade of eranikus"]="Dragonkin left alive join his fight"},
     [209]={["nekrum gutchewer"]="Free the prisoners, then hold the stairs",["chief ukorz sandscalp"]="Ask Weegli to blow up the door",["gahzrilla"]="Needs the Mallet of Zul'Farrak"}}
 -- Two that are one fight: the game only names the first.
-local pairsUp={[109]={hazzas="Morphaz"}}
+local pairsUp={[109]={hazzas="Morphaz"},[189]={["scarlet commander mograine"]="High Inquisitor Whitemane"}}
 local onArrival={[429]={["guard slipkik"]="Shift+right-click to skip it",["captain kromcrush"]="Shift+right-click to skip it"},
     [229]={["pyroguard emberseer"]="Kill the Incarcerators to free him"}}
 -- Entrances of wings without a ready-made route, for the way out.

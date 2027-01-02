@@ -64,6 +64,14 @@ local seeds={
     [429]={250,0,-40,1100},[229]={50,-250,40},[230]={800,-350,-60},
     [349]={450,-300,-100},[2974]={3500,3250,100,1200,400},
     [3001]={-5700,-1250,30,1200,400},
+    -- The entrance of every other dungeon. Without it the tracker has to search the whole
+    -- world first, which takes a player who stands still. A few hundred yards off is fine.
+    [209]={1214,842,9,1300,400},[36]={-16,-383,62,1300,400},[33]={-229,2109,77,1300,400},
+    [43]={-163,133,-74,1300,400},[48]={-152,107,-40,1300,400},[90]={-332,-2,-151,1300,400},
+    [47]={1943,1545,82,1300,400},[129]={2593,1108,51,1300,400},[70]={-227,49,-46,1300,400},
+    [389]={4,-15,-18,1300,400},
+    -- The four wings of the Scarlet Monastery lie around this spot.
+    [189]={1000,450,19,1700,400,900},
 }
 local sin,cos,abs,sqrt=math.sin,math.cos,math.abs,math.sqrt
 local function normal(m,j,error)

@@ -138,7 +138,7 @@ end
 function T.search(s,now,zoom)
     local o=G.origins[s.id]
     if not o then return end
-    local wide=min(400,(o[4] or 850)*.6)
+    local wide=o[6] or min(400,(o[4] or 850)*.6)
     T.start(s,{x=o[1],y=o[2],z=o[3],yaw=0,pitch=-.3,spread=1},now,zoom)
     for i=1,3 do s.P[i][i]=i<3 and wide^2 or min(80,(o[5] or 220)*.4)^2 end
     s.sure,s.turning,s.reads,s.aimed=0,STILL,{},false

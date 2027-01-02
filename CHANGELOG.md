@@ -1,3 +1,8 @@
+# 0.1.478 - Lower level dungeons
+
+- The tracker knows where to start in the Deadmines, Shadowfang Keep, Wailing Caverns, Blackfathom Deeps, Gnomeregan, Razorfen Kraul, Razorfen Downs, Uldaman, Ragefire Chasm, Zul'Farrak and the Scarlet Monastery. You no longer have to stand still with a level camera there before it finds you.
+- The Scarlet Monastery is on the boss screen, with the bosses of the wing you are in. Each wing keeps its own recordings.
+
 # 0.1.477 - Scholomance jump run
 
 - Scholomance has a second run to choose: "Jump run". The arrow leads past the guards at the entrance and off the edge of the walkway into the room below, then to Rattlegore for the key and on to Darkmaster Gandling. It leaves out Jandice Barov and saves about 475 yards.

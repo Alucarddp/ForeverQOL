@@ -63,6 +63,11 @@ local function byDoor(id,p)
     -- The service entrance of Stratholme has no name of its own either. The two sides lie
     -- next to each other, so any place tells.
     if id==329 then return (p.x>3780 or p.y<-3560) and "undead" or "living" end
+    -- The wings of the Scarlet Monastery lie far apart, each with an entrance of its own.
+    if id==189 then
+        if p.y>400 then return p.x>1400 and "smgy" or "smcath" end
+        return p.x>900 and "smarm" or "smlib"
+    end
     if id~=429 then return end
     if p.y<-120 then return "dme" end
     if (p.x-256)^2+(p.y+19)^2<45^2 then return "dmn" end
@@ -78,7 +83,7 @@ end
 -- Several wings share the same instance. Keep an unclassified library
 -- for shared entrances and lock the choice once a wing is identified.
 local defaultKey={[34]="stock",[289]="scholo",[329]="strat",[429]="dm",[229]="brs",
-    [230]="brd",[349]="mara",[2974]="blackmaw",[3001]="shaper",[109]="st"}
+    [230]="brd",[349]="mara",[2974]="blackmaw",[3001]="shaper",[109]="st",[189]="map189"}
 local books={
     st={109,"Sunken Temple"},
     stock={34,"Stormwind Stockade"},
@@ -93,6 +98,12 @@ local books={
     lbrs={229,"Lower Blackrock Spire","halycon's lair","skitterweb tunnels","tazz'alaor","hordemar city","the burning shrine"},
     ubrs={229,"Upper Blackrock Spire","hall of blackhand","the rookery","dragonspire hall","blackrock stadium","hall of binding"},
     brd={230,"Blackrock Depths"},mara={349,"Maraudon"},
+    -- Under the name it had as an unknown dungeon, so recordings from then still count.
+    map189={189,"Scarlet Monastery"},
+    smgy={189,"Scarlet Monastery: Graveyard","chamber of atonement","forlorn cloister","honor's tomb"},
+    smlib={189,"Scarlet Monastery: Library","huntsman's cloister","gallery of treasures"},
+    smarm={189,"Scarlet Monastery: Armory","training grounds","footman's armory","crusader's armory","hall of champions"},
+    smcath={189,"Scarlet Monastery: Cathedral","chapel gardens","crusader's chapel"},
     blackmaw={2974,"Blackmaw Hold"},shaper={3001,"Shaper's Terrace"},
 }
 local book
@@ -1268,8 +1279,8 @@ ns.RouteBook={
     end,
     -- The name with the side or wing, where the dungeon has those.
     side=function(id)
-        local w=(id==329 or id==429) and ns.RouteBook.wing()
-        return w and (books[w][2]:gsub("^Stratholme","Strat")) or nil
+        local w=(id==329 or id==429 or id==189) and ns.RouteBook.wing()
+        return w and (books[w][2]:gsub("^Stratholme","Strat"):gsub("^Scarlet Monastery","SM")) or nil
     end,
     recordings=function(id)
         local out,keys,current={},{},nil
@@ -1376,7 +1387,7 @@ routeCommand=function(cmd)
         print("FQ Routes - /fqroute log on starts the combat log in every dungeon.")
         print("FQ Routes - /fqroute follow, stop, auto on or auto off. Use /fqrouteinfo last for reports.")
         print("Use /fqroute stock list or /fqroute stock follow 3 to remember a playback route.")
-        print("Select a library with /fqroute followed by st, stock, dme, dmw, dmn, brd, lbrs, ubrs, mara, blackmaw, shaper, living, undead or scholo.")
+        print("Select a library with /fqroute followed by st, stock, dme, dmw, dmn, brd, lbrs, ubrs, mara, blackmaw, shaper, living, undead, scholo, smgy, smlib, smarm or smcath.")
         print("Shared entrances use dm, brs or strat. Example /fqroute dme follow.")
         return
     end

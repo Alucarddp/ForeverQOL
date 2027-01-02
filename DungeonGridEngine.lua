@@ -617,7 +617,7 @@ function E.start(route,source)
     E.fixAt,E.found,E.ever=nil,nil,nil
     E.passive,E.contestAt,E.shared,E.beforePin=nil,nil,nil,nil
     local place=route and ForeverQOLDB and type(ForeverQOLDB.routeOrigins)=="table" and ForeverQOLDB.routeOrigins[route]
-    if type(place)=="table" and P.number(place[1]) and P.number(place[2]) and P.number(place[3]) and ns.RouteTrack then
+    if type(place)=="table" and P.number(place[1]) and P.number(place[2]) and P.number(place[3]) and ns.RouteTrack and not ns.RouteTrack.known(route) then
         ns.RouteTrack.learn(route,place[1],place[2],place[3])
     end
     E.screen,E.screenFailure=nil,nil
