@@ -126,7 +126,7 @@ local pairsUp={[109]={hazzas="Morphaz"},[189]={["scarlet commander mograine"]="H
 local onArrival={[429]={["guard slipkik"]="Shift+right-click to skip it",["captain kromcrush"]="Shift+right-click to skip it"},
     [229]={["pyroguard emberseer"]="Kill the Incarcerators to free him"}}
 -- Entrances of wings without a ready-made route, for the way out.
-local exits={[429]={{x=193,y=-242,z=-28}},[3001]={{x=-6053,y=-1673,z=13}}}
+local exits={[36]={{x=-109,y=-1005,z=35.7}},[429]={{x=193,y=-242,z=-28}},[3001]={{x=-6053,y=-1673,z=13}}}
 -- Places the arrow can lead to that are no boss: the way out, and Vaelan, who
 -- takes the Seal of Ascension quests in Lower Blackrock Spire.
 local function quest(fn,q) return C_QuestLog and read(C_QuestLog[fn],q)==true end
@@ -142,7 +142,13 @@ local vaelan={key="vaelan",name="Vaelan",stop=true,here="Talk to the Scarshield 
 local wayOut={key="way out",name="Exit",label="Find exit",stop=true,here="The exit is right here"}
 -- The last two of the five crystals that shield Immol'thar are off the way to
 -- him, one on each side. The other three are passed anyway.
-local crystals={[429]={
+local crystals={
+    -- The Deadmines: the powder from the side cave fires the cannon that opens the iron
+    -- door. past: beyond that door neither is needed. item: in your bags, so done.
+    [36]={
+    {key="gunpowder",name="Gunpowder",stop=true,boss="mr smite",item=5397,past=-671,here="Loot the small powder barrel",spot={x=-107.5,y=-617,z=13.9}},
+    {key="defias cannon",name="Defias Cannon",stop=true,boss="mr smite",past=-671,here="Fire it at the iron door",spot={x=-106.5,y=-653,z=7.9}}},
+    [429]={
     {key="crystal north",name="North crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=95.5,y=706,z=-25}},
     {key="crystal south",name="South crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=-170.5,y=704.5,z=-24.8}}},
     -- Stratholme: the acolytes in the ziggurat behind each of these three keep the gate
@@ -714,7 +720,9 @@ local function visit(id,f)
         if read(UnitIsDeadOrGhost,"player") then c.near=nil
         else
             local d,up=apart(c,f)
-            if d<16 and up<8 then c.near=true
+            local count=c.item and C_Item and C_Item.GetItemCount and read(C_Item.GetItemCount,c.item)
+            if (c.past and f.y<c.past or type(count)=="number" and count>0) and not T.dead(id,c) then clear(id,c)
+            elseif d<16 and up<8 then c.near=true
             elseif d>32 and c.near and not InCombatLockdown() then
                 clear(id,c)
             end

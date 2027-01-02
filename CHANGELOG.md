@@ -1,3 +1,9 @@
+# 0.1.479 - The Deadmines
+
+- The Deadmines have a ready-made route, from the entrance to Edwin VanCleef, with Miner Johnson as an optional stop.
+- The arrow also leads to the gunpowder in the side cave and to the cannon that opens the iron door. Both are ticked off once you have the powder or are past the door.
+- Find exit leads off the back of the ship and out behind it. The drop costs about a fifth of your health.
+
 # 0.1.478 - Lower level dungeons
 
 - The tracker knows where to start in the Deadmines, Shadowfang Keep, Wailing Caverns, Blackfathom Deeps, Gnomeregan, Razorfen Kraul, Razorfen Downs, Uldaman, Ragefire Chasm, Zul'Farrak and the Scarlet Monastery. You no longer have to stand still with a level camera there before it finds you.
