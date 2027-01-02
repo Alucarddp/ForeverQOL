@@ -53,6 +53,7 @@ local bosses={
     [36]={{"Rhahk'Zor",644},{"Sneed",643},{"Gilnid",1763},{"Mr. Smite",646},{"Captain Greenskin",647},{"Edwin VanCleef",639},{"Cookie",645},{"Miner Johnson",3586,O}},
     [33]={{"Rethilgore",3914},{"Razorclaw the Butcher",3886},{"Baron Silverlaine",3887},{"Commander Springvale",4278},{"Odo the Blindwatcher",4279},
         {"Fenrus the Devourer",4274},{"Wolf Master Nandos",3927},{"Archmage Arugal",4275},{"Deathsworn Captain",3872,O}},
+    [3065]={{"Faldrim Anvilmar",261306},{"Magmatus",261316},{"Plunder",261311},{"Durgen Dirgehammer",261319}},
     [189]={{"Interrogator Vishas",3983},{"Bloodmage Thalnos",4543},{"Ironspine",6489,O},{"Azshir the Sleepless",6490,O},{"Fallen Champion",6488,O},
         {"Houndmaster Loksey",3974},{"Arcanist Doan",6487},{"Herod",3975},
         {"High Inquisitor Fairbanks",4542,O},{"Scarlet Commander Mograine",3976},{"High Inquisitor Whitemane",3977}},
@@ -69,7 +70,9 @@ local rareSide={skul="living",["postmaster malown"]="living",["ezra grimm"]="liv
     ["crimson hammersmith"]="living",stonespine="undead",["black guard swordsmith"]="undead"}
 local wings={[229]={{"lbrs",9},{"ubrs",8}},[329]={{"living",6},{"undead",6}},[429]={{"dme",5},{"dmw",7},{"dmn",7}},
     [189]={{"smgy",5},{"smlib",2},{"smarm",1},{"smcath",3}}}
-local function norm(s) return (s:lower():gsub("[^%w%s]",""):gsub("%s+"," ")) end
+-- The game calls one fight by another name than the boss has.
+local alias={infurnus="magmatus"}
+local function norm(s) s=s:lower():gsub("[^%w%s]",""):gsub("%s+"," ");return alias[s] or s end
 -- Encounters can use a shorter name, such as Kirtonos, and stored route labels
 -- are cut off after 24 characters.
 local function same(a,b)
@@ -149,6 +152,11 @@ local crystals={
     [36]={
     {key="gunpowder",name="Gunpowder",stop=true,boss="mr smite",item=5397,past=-636,here="Loot the small powder barrel",rogue="Loot it, or the Rogue picks the iron door",spot={x=-107.5,y=-617,z=13.9}},
     {key="defias cannon",name="Defias Cannon",stop=true,boss="mr smite",past=-667,here="Fire it at the iron door",rogue="Fire it, or the Rogue picks the door",spot={x=-106.5,y=-653,z=7.9}}},
+    -- The Hall of Thanes: the lever behind the last boss opens the two doors on the straight
+    -- way out. last: of use once this boss is dead. cue: what the game says when it is pulled.
+    -- through: who stands here has come through such a door.
+    [3065]={
+    {key="lever",name="Lever",stop=true,boss="way out",last="durgen dirgehammer",reach=9,cue="heavy metal grinding",through={90,126,-7,7},here="Pull it, it opens the way out",spot={x=384,y=10,z=500.4}}},
     [429]={
     {key="crystal north",name="North crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=95.5,y=706,z=-25}},
     {key="crystal south",name="South crystal",stop=true,boss="immolthar",here="Kill every elemental around it",spot={x=-170.5,y=704.5,z=-24.8}}},
@@ -167,7 +175,7 @@ quicker[3001]={way="Jump off the cliff, it takes you outside",done="Done: Find e
 -- Drops that end in water, by the edge to jump from.
 -- Nearly everyone runs out here, the exit is right behind the last boss. So the arrow goes
 -- on to it without being asked.
-local runOut={[36]=true}
+local runOut={[36]=true,[3065]=true}
 local lakes={[2974]={{x=3469.6,y=3192.5},{x=3416,y=2934.5}}}
 function T.stops(id)
     wayOut.needs=quicker[id] and quicker[id].way or nil
@@ -558,12 +566,18 @@ local function parted(paths,z)
     return out
 end
 -- The map of this dungeon, or nothing while the first one is being made.
-local mapCut
+-- Doors that are shut until a lever is pulled: nothing leads through them before that.
+local doors={[3065]={lever="lever",{-4,30,-9,9,480},{90,126,-9,9,480}}}
+local function shut(id)
+    local d=doors[id]
+    for _,c in ipairs(d and crystals[id] or {}) do if c.key==d.lever and not T.dead(id,c) then return d end end
+end
+local mapCut,mapShut
 local function graph(id)
     local now=GetTime()
-    local cut=T.shortcut(id)
+    local cut,closed=T.shortcut(id),shut(id)
     -- Another set of ways: make the map anew.
-    if mapCut~=cut then mapCut=cut;map,mapID,mapAt,job=nil,nil,nil,nil end
+    if mapCut~=cut or mapShut~=closed then mapCut,mapShut=cut,closed;map,mapID,mapAt,job=nil,nil,nil,nil end
     local have=mapID==id and map or nil
     if job and job.id==id or mapAt and mapAt>now or have and now-mapAt<20 then return have end
     local paths,current=ns.RouteBook.recordings(id)
@@ -575,6 +589,12 @@ local function graph(id)
     local s,skipping=skipLine(id),cut
     job={id=id,size=size,live=live,run=coroutine.create(function()
         if s then paths=apartFrom(paths,s.zone) end
+        if closed then
+            local open={}
+            for _,p in ipairs(paths) do if not p.door then open[#open+1]=p end end
+            paths=open
+            for _,z in ipairs(closed) do paths=parted(paths,z) end
+        end
         if s and s.split then paths=parted(paths,s.split) end
         if skipping and skipping.whole then
             -- It has the whole run, so the normal line stays out.
@@ -726,7 +746,8 @@ local function visit(id,f)
             local d,up=apart(c,f)
             local count=c.item and C_Item and C_Item.GetItemCount and read(C_Item.GetItemCount,c.item)
             if (c.past and f.y<c.past or type(count)=="number" and count>0) and not T.dead(id,c) then clear(id,c)
-            elseif d<16 and up<8 then c.near=true
+            elseif c.through and f.x>c.through[1] and f.x<c.through[2] and f.y>c.through[3] and f.y<c.through[4] and not T.dead(id,c) then clear(id,c)
+            elseif d<(c.reach or 16) and up<8 and (not c.last or T.dead(id,{key=c.last,name=c.last})) then c.near=true
             elseif d>32 and c.near and not InCombatLockdown() then
                 clear(id,c)
             end
@@ -757,9 +778,13 @@ function T.near(f)
 end
 -- The crystal in a ziggurat breaks with the last acolyte, and the whole dungeon hears it.
 local yell=CreateFrame("Frame")
-yell:RegisterEvent("CHAT_MSG_MONSTER_YELL")
+for _,e in ipairs({"CHAT_MSG_MONSTER_YELL","CHAT_MSG_MONSTER_EMOTE","CHAT_MSG_RAID_BOSS_EMOTE","CHAT_MSG_MONSTER_SAY","CHAT_MSG_SYSTEM"}) do pcall(yell.RegisterEvent,yell,e) end
 yell:SetScript("OnEvent",function(_,_,said)
     said=text(said)
+    local id=said and ns.RouteBook.here()
+    for _,c in ipairs(crystals[id or 0] or {}) do
+        if c.cue and said:lower():find(c.cue,1,true) and not T.dead(id,c) then clear(id,c) end
+    end
     if not said or not said:find("Ash'ari",1,true) or ns.RouteBook.here()~=329 then return end
     for _,c in ipairs(crystals[329]) do if c.near and not T.dead(329,c) then clear(329,c);return end end
 end)
@@ -777,6 +802,12 @@ local function postponed(id,b,f,order)
     end
 end
 local function nextBoss(id,f)
+    -- On the way out past a lever that opens it.
+    if T.manual==wayOut then
+        for _,c in ipairs(crystals[id] or {}) do
+            if c.boss==wayOut.key and not T.dead(id,c) and T.dead(id,{key=c.last,name=c.last}) then return c end
+        end
+    end
     if T.manual then
         local b=T.manual
         if not T.dead(id,b) then return b end
@@ -902,8 +933,8 @@ local function plan(id,f,now)
         -- The last gem is looted after the kill, so the quest can become ready later.
         T.finished=id
         if runOut[id] and g.ways[wayOut.key] then
-            T.stops(id);b,T.manual=wayOut,wayOut
-            remember()
+            T.stops(id);T.manual=wayOut
+            remember();b=nextBoss(id,f)
             ns.DungeonPanel.say("All done, the arrow leads you out.")
         else
         T.stop(quicker[id] and quicker[id].done or "Every boss on the route is done.");return

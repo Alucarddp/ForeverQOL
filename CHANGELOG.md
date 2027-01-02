@@ -1,3 +1,9 @@
+# 0.1.485 - The Hall of Thanes
+
+- The Hall of Thanes has a ready-made route: Faldrim Anvilmar, Magmatus, Plunder and Durgen Dirgehammer.
+- After the last boss the arrow leads to the lever that opens the way out, and then straight through the two doors to the exit. Until someone pulls the lever it never leads through those doors.
+- The tracker finds you there right away.
+
 # 0.1.484 - Cookie on the way out
 
 - Walk past Cookie and up the ship, and the arrow keeps him for the way out: after Edwin VanCleef it leads off the back of the ship, which lands next to him, and then to the exit.
