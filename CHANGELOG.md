@@ -1,3 +1,8 @@
+# 0.1.483 - Out of the Deadmines
+
+- After the last boss of the Deadmines the arrow goes on to the exit behind the ship by itself.
+- The Deadmines route follows the real path after the iron door and through the exit tunnel.
+
 # 0.1.482 - Deadmines gunpowder in a group
 
 - The arrow moves on from the gunpowder when anyone in the group loots it, or when you walk on without it.

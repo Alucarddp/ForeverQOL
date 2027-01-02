@@ -165,6 +165,9 @@ quicker[230]=quicker[2974]
 -- Here the last cliff is the way out: whoever jumps lands outside.
 quicker[3001]={way="Jump off the cliff, it takes you outside",done="Done: Find exit leads to the cliff",here="Jump off the cliff here"}
 -- Drops that end in water, by the edge to jump from.
+-- Nearly everyone runs out here, the exit is right behind the last boss. So the arrow goes
+-- on to it without being asked.
+local runOut={[36]=true}
 local lakes={[2974]={{x=3469.6,y=3192.5},{x=3416,y=2934.5}}}
 function T.stops(id)
     wayOut.needs=quicker[id] and quicker[id].way or nil
@@ -884,7 +887,13 @@ local function plan(id,f,now)
         if #T.order(id,f)==0 then T.stop("No route for this wing yet. Clear it once, then the arrow knows the way.");return end
         -- The last gem is looted after the kill, so the quest can become ready later.
         T.finished=id
+        if runOut[id] and g.ways[wayOut.key] then
+            T.stops(id);b,T.manual=wayOut,wayOut
+            remember()
+            ns.DungeonPanel.say("All done, the arrow leads you out.")
+        else
         T.stop(quicker[id] and quicker[id].done or "Every boss on the route is done.");return
+        end
     end
     if b~=target then arrived=nil end
     target=b
