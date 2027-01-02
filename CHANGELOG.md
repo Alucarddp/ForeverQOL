@@ -1,3 +1,9 @@
+# 0.1.488 - A list with names
+
+- The boss screen has a second style: a list with a line for every boss, with his portrait and name. The one the arrow leads to is gold. Dead bosses and the ones that come later are folded away, a click on "20 more" or on the count opens them.
+- Below the list are the time, your gold per hour and the gold of this run.
+- Switch in the cog of the boss screen, or in Settings under Dungeon boss screen. There you also choose how many bosses the list shows.
+
 # 0.1.487 - Hall of Thanes, checked against a second run
 
 - The arrow stops closer to the lever, and one corridor follows the real path better.

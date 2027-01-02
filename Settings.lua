@@ -891,7 +891,14 @@ local function dungeonPage(p,features,y)
     c=card(p.frame,"Dungeon boss screen",y-172,204)
     slide(c,20,-45,222,"Size",38,60,160,function() return whole(panel.size()) end,function(v) panel.resize(v/100) end)
     slide(c,266,-45,242,"Background",82,0,100,function() return whole(panel.shade()) end,function(v) panel.opacity(v/100) end)
-    pick(c,528,-44,226,"Portraits in a row",{{5,"5"},{6,"6"},{7,"7"},{8,"8"},{10,"10"}},function() return panel.columns() end,function(v) panel.set("columns",v~=5 and v or nil) end)
+    pick(c,528,-44,226,"Style",{{"grid","portraits"},{"list","list with names"}},function() return panel.listed() and "list" or "grid" end,function(v) panel.set("style",v=="list" and v or nil) end)
+    -- One button for the size of both styles.
+    selector(c,528,-164,226,function()
+        if panel.listed() then local v=panel.lines();return v,"Bosses in the list: "..(v>=40 and "all" or v) end
+        return panel.columns(),"Portraits in a row: "..panel.columns()
+    end,function()
+        return panel.listed() and {{4,"4"},{5,"5"},{6,"6"},{8,"8"},{10,"10"},{40,"all"}} or {{5,"5"},{6,"6"},{7,"7"},{8,"8"},{10,"10"}}
+    end,function(v) panel.set(panel.listed() and "lines" or "columns",v~=5 and v or nil) end,p)
     local function on(key) return function() return ForeverQOLDB[key]~=false end end
     local function shown(key) return function(v) if v then panel.set(key,nil) else panel.set(key,false) end end end
     for i,entry in ipairs({
@@ -906,7 +913,7 @@ local function dungeonPage(p,features,y)
     -- Not in the list that switches every button on after a fight: this one needs a dungeon.
     p.buttons[#p.buttons]=nil
     local note=text(c,"",424,-168,330,"GameFontHighlightSmall"); note:SetTextColor(.68,.79,.91)
-    chain(reset,again); note:ClearAllPoints(); note:SetPoint("LEFT",again,"RIGHT",14,0)
+    chain(reset,again); note:ClearAllPoints(); note:SetPoint("TOPRIGHT",c,"TOPRIGHT",-18,-14); note:SetJustifyH("RIGHT")
     p.updates[#p.updates+1]=function()
         local inside=panel.here()
         again:SetText(inside and panel.isShown() and "Close boss screen" or "Open boss screen")

@@ -1236,7 +1236,15 @@ local SIZE,GAP,PAD=30,6,11
 -- Title bar, then the numbers, then the portraits.
 local BAND=22
 local COLS,TOP,WIDE
+-- Two styles: portraits in a grid, or a list with a name on every line.
+local LINE,HEAD=28,46
+function P.listed() return ForeverQOLDB.bossPanelStyle=="list" end
+function P.lines()
+    local v=ForeverQOLDB.bossPanelLines
+    return type(v)=="number" and max(3,min(40,floor(v))) or 5
+end
 local function measure()
+    if P.listed() then COLS,TOP,WIDE=5,HEAD,238;return end
     local v=ForeverQOLDB.bossPanelColumns
     COLS=type(v)=="number" and max(5,min(10,floor(v))) or 5
     TOP=ForeverQOLDB.bossPanelInfo==false and 34 or 62
@@ -1621,23 +1629,33 @@ local function cell(i)
     c:SetSize(SIZE,SIZE)
     c:RegisterForClicks("AnyDown","AnyUp")
     c:SetAttribute("type1","macro")
-    local back=c:CreateTexture(nil,"BACKGROUND");back:SetAllPoints();back:SetColorTexture(.03,.03,.035,1)
-    c.face=c:CreateTexture(nil,"ARTWORK");c.face:SetPoint("TOPLEFT",1,-1);c.face:SetPoint("BOTTOMRIGHT",-1,1)
+    -- The line of the list: gold at the boss the arrow leads to.
+    c.glow=c:CreateTexture(nil,"BACKGROUND",nil,-4);c.glow:SetAllPoints()
+    c.bar=c:CreateTexture(nil,"ARTWORK");c.bar:SetPoint("TOPLEFT");c.bar:SetPoint("BOTTOMLEFT");c.bar:SetWidth(3)
+    c.line=c:CreateTexture(nil,"BACKGROUND",nil,-3);c.line:SetPoint("BOTTOMLEFT",5,0);c.line:SetPoint("BOTTOMRIGHT",-5,0);c.line:SetHeight(1)
+    c.line:SetColorTexture(.62,.52,.30,.22)
+    c.note=font(c,10,.62,.66,.72);c.note:SetPoint("RIGHT",-8,0);c.note:SetJustifyH("RIGHT")
+    c.label=font(c,12);c.label:SetPoint("LEFT",37,0);c.label:SetPoint("RIGHT",c.note,"LEFT",-4,0);c.label:SetJustifyH("LEFT");c.label:SetWordWrap(false)
+    c.shine=c:CreateTexture(nil,"HIGHLIGHT");c.shine:SetAllPoints();c.shine:SetColorTexture(1,.85,.40,.08)
+    -- The portrait has a frame of its own, as it is as large as the button or only its left end.
+    local art=CreateFrame("Frame",nil,c);c.art=art;art:EnableMouse(false)
+    local back=art:CreateTexture(nil,"BACKGROUND");back:SetAllPoints();back:SetColorTexture(.03,.03,.035,1)
+    c.face=art:CreateTexture(nil,"ARTWORK");c.face:SetPoint("TOPLEFT",1,-1);c.face:SetPoint("BOTTOMRIGHT",-1,1)
     c.face:SetTexCoord(.14,.86,.14,.86)
-    c.initials=font(c,12,.75,.82,.92);c.initials:SetPoint("CENTER")
+    c.initials=font(art,12,.75,.82,.92);c.initials:SetPoint("CENTER")
     -- Thick frame around the boss that is selected or targeted.
-    c.halo=c:CreateTexture(nil,"BACKGROUND",nil,-2)
+    c.halo=art:CreateTexture(nil,"BACKGROUND",nil,-2)
     c.halo:SetPoint("TOPLEFT",-2,2);c.halo:SetPoint("BOTTOMRIGHT",2,-2);c.halo:Hide()
-    c.edges=rim(c)
-    c.tick=c:CreateTexture(nil,"OVERLAY",nil,2);c.tick:SetSize(18,18);c.tick:SetPoint("CENTER",0,0)
+    c.edges=rim(art)
+    c.tick=art:CreateTexture(nil,"OVERLAY",nil,2);c.tick:SetSize(18,18);c.tick:SetPoint("CENTER",0,0)
     c.tick:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
     -- This boss can drop an item from the player's dungeon target list.
-    c.wish=c:CreateTexture(nil,"OVERLAY",nil,3);c.wish:SetSize(13,13);c.wish:SetPoint("TOPRIGHT",3,3)
+    c.wish=art:CreateTexture(nil,"OVERLAY",nil,3);c.wish:SetSize(13,13);c.wish:SetPoint("TOPRIGHT",3,3)
     c.wish:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1");c.wish:Hide()
     -- Place on the route, on a dark corner so it reads over any portrait.
-    c.badge=c:CreateTexture(nil,"OVERLAY",nil,2);c.badge:SetPoint("BOTTOMRIGHT",-1,1);c.badge:SetSize(14,12)
+    c.badge=art:CreateTexture(nil,"OVERLAY",nil,2);c.badge:SetPoint("BOTTOMRIGHT",-1,1);c.badge:SetSize(14,12)
     c.badge:SetColorTexture(0,0,0,.75)
-    c.number=font(c,10,1,.86,.35);c.number:SetPoint("CENTER",c.badge,"CENTER",0,0)
+    c.number=font(art,10,1,.86,.35);c.number:SetPoint("CENTER",c.badge,"CENTER",0,0)
     c:SetScript("PreClick",function(self,button,down)
         if button=="LeftButton" and self.boss and not P.sample then ask_for(self.boss,down) end
     end)
@@ -1739,6 +1757,8 @@ local function options(owner)
         root:CreateTitle("Click on a boss")
         root:CreateCheckbox("Mark it with a skull",skull,function() ForeverQOLDB.bossSkull=not skull();P.refresh() end)
         root:CreateTitle("Look")
+        choice("Portraits",function() return not P.listed() end,function() P.set("style",nil) end)
+        choice("List with names",P.listed,function() P.set("style","list") end)
         root:CreateSlider("Background",0,100,function() return floor(opacity()*100+.5) end,function(v) P.opacity(v/100) end)
         root:CreateSlider("Size",60,160,function() return floor(P.size()*100+.5) end,function(v) P.resize(v/100) end)
         if ForeverQOLOpenSettings then
@@ -1966,6 +1986,25 @@ local function build()
     purse:RegisterForDrag("LeftButton")
     purse:SetScript("OnDragStart",function() frame:GetScript("OnDragStart")(frame) end)
     purse:SetScript("OnDragStop",function() frame:GetScript("OnDragStop")(frame) end)
+    -- The list folds: what is dead and what comes much later stays out of sight.
+    local function fold()
+        local b=CreateFrame("Button",nil,frame);b:SetSize(140,18)
+        b.sign=b:CreateTexture(nil,"ARTWORK");b.sign:SetSize(12,12);b.sign:SetPoint("LEFT",1,0)
+        b.sign:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+        b.words=font(b,11,.70,.72,.76);b.words:SetPoint("LEFT",17,0);b.words:SetJustifyH("LEFT")
+        b:SetScript("OnEnter",function(self) self.words:SetTextColor(1,.86,.40) end)
+        b:SetScript("OnLeave",function(self) self.words:SetTextColor(.70,.72,.76) end)
+        b:SetScript("OnClick",function()
+            if locked() then P.say("Opens after the fight",1,.82,.25);return end
+            P.open=not P.open;P.refresh()
+        end)
+        b:RegisterForDrag("LeftButton")
+        b:SetScript("OnDragStart",function() frame:GetScript("OnDragStart")(frame) end)
+        b:SetScript("OnDragStop",function() frame:GetScript("OnDragStop")(frame) end)
+        return b
+    end
+    P.head,P.more=fold(),fold()
+    P.head:SetPoint("TOPLEFT",PAD-3,-25)
     rule=frame:CreateTexture(nil,"ARTWORK");rule:SetHeight(1);rule:SetColorTexture(.62,.52,.30,.45)
     rule:SetPoint("TOPLEFT",PAD,-TOP+5);rule:SetPoint("TOPRIGHT",-PAD,-TOP+5)
     rareText=font(frame,10,1,.82,0);rareText:SetText("Rare and optional");rareText:SetJustifyH("LEFT")
@@ -2017,23 +2056,30 @@ local function build()
     frame:Hide()
 end
 -- Everything that depends on the width of the screen or on the row of numbers.
+-- Time, bosses and gold: at the top, or below the list.
+function P.numbers(y)
+    local inner,on=WIDE-PAD*2,ForeverQOLDB.bossPanelInfo~=false
+    for i,pair in ipairs(foot) do
+        for k,t in ipairs(pair) do
+            t:SetWidth(inner/3);t:SetShown(on)
+            t:ClearAllPoints();t:SetPoint("TOPLEFT",PAD+(i-1)*inner/3,y-(k==1 and 4 or 16))
+        end
+    end
+    purse:SetWidth(inner/3);purse:SetShown(on)
+    purse:ClearAllPoints();purse:SetPoint("TOPLEFT",PAD+inner*2/3,y-3)
+end
 local function arrange()
     measure()
     local inner=WIDE-PAD*2
     frame:SetWidth(WIDE)
     titleText:SetWidth(WIDE-PAD-62);P.name:SetWidth(WIDE-PAD-62)
     status:SetWidth(inner);status.text:SetWidth(inner-13);go:SetWidth(inner)
-    local on=ForeverQOLDB.bossPanelInfo~=false
-    for i,pair in ipairs(foot) do
-        for k,t in ipairs(pair) do
-            t:SetWidth(inner/3);t:SetShown(on)
-            t:ClearAllPoints();t:SetPoint("TOPLEFT",PAD+(i-1)*inner/3,-BAND-(k==1 and 4 or 16))
-        end
-    end
-    purse:SetWidth(inner/3);purse:SetShown(on)
-    purse:ClearAllPoints();purse:SetPoint("TOPLEFT",PAD+inner*2/3,-BAND-3)
+    P.numbers(-BAND)
     rule:ClearAllPoints()
     rule:SetPoint("TOPLEFT",PAD,-TOP+5);rule:SetPoint("TOPRIGHT",-PAD,-TOP+5)
+    foot[2][1]:SetText(P.listed() and "Gold / hour" or "Bosses")
+    P.head:SetShown(P.listed());P.more:Hide()
+    P.finder:SetSize(P.listed() and 19 or SIZE,P.listed() and 19 or SIZE)
     grip:SetShown(not ForeverQOLDB.bossPanelLocked)
 end
 function P.place()
@@ -2090,7 +2136,7 @@ function P.toggle()
     end
 end
 -- The switches and choices of the settings page.
-local keys={columns="bossPanelColumns",info="bossPanelInfo",numbers="bossPanelNumbers",locked="bossPanelLocked",skull="bossSkull"}
+local keys={columns="bossPanelColumns",info="bossPanelInfo",numbers="bossPanelNumbers",locked="bossPanelLocked",skull="bossSkull",style="bossPanelStyle",lines="bossPanelLines"}
 function P.set(key,v)
     ForeverQOLDB[keys[key]]=v
     if P.sample then P.outline:Mark(ForeverQOLDB.bossPanelLocked) end
@@ -2098,7 +2144,7 @@ function P.set(key,v)
 end
 function P.columns() measure();return COLS end
 function P.reset()
-    for _,key in ipairs({"bossPanelAt","bossPanelScale","bossPanelOpacity","bossPanelColumns","bossPanelInfo","bossPanelNumbers","bossPanelLocked"}) do ForeverQOLDB[key]=nil end
+    for _,key in ipairs({"bossPanelAt","bossPanelScale","bossPanelOpacity","bossPanelColumns","bossPanelInfo","bossPanelNumbers","bossPanelLocked","bossPanelStyle","bossPanelLines"}) do ForeverQOLDB[key]=nil end
     if frame then look();P.place();P.refresh() end
     if P.sample then P.outline:Mark(false) end
     if ns.BossLoot then ns.BossLoot.look() end
@@ -2126,6 +2172,36 @@ local function clock(s)
     s=floor(s or 0)
     if s>=3600 then return ("%d:%02d:%02d"):format(s/3600,s/60%60,s%60) end
     return ("%d:%02d"):format(s/60,s%60)
+end
+-- The lines of the list: who is alive, in the order of the arrow, as many as fit. Unfolded
+-- it has everyone, with the dead and the optional ones.
+local function lines(id,list,sample)
+    if P.open then return list,0 end
+    local out,first={},nil
+    for i,b in ipairs(list) do
+        local dead,want
+        if sample then dead,want=i<=2,i<=P.main
+        else dead,want=T.dead(id,b),T.onRoute(id,b) or i<=P.main or seen[b.key] end
+        if not dead and want then
+            out[#out+1]=b
+            if not sample and T.target()==b then first=#out end
+        end
+    end
+    local most=P.lines()
+    -- He is always in sight, also when you went straight to one of the last.
+    if first and first>most then table.insert(out,1,table.remove(out,first)) end
+    for i=#out,most+1,-1 do out[i]=nil end
+    return out,#list-#out
+end
+-- A box of the grid or a line of the list.
+local function shape(c,listed)
+    if c.listed==listed then return end
+    c.listed,c.px=listed,nil
+    c:SetSize(listed and WIDE-12 or SIZE,listed and LINE or SIZE)
+    c.art:ClearAllPoints()
+    if listed then c.art:SetSize(22,22);c.art:SetPoint("LEFT",9,0) else c.art:SetSize(SIZE,SIZE);c.art:SetPoint("TOPLEFT") end
+    for _,t in ipairs({c.glow,c.bar,c.line,c.label,c.note,c.shine}) do t:SetShown(listed) end
+    c.tick:SetSize(listed and 15 or 18,listed and 15 or 18)
 end
 local LIGHTS={ok={.15,.9,.3},wait={1,.58,.05},bad={.95,.15,.12},off={.45,.47,.52}}
 function P.refresh()
@@ -2191,14 +2267,30 @@ function P.refresh()
         P.finder:ClearAllPoints();P.finder:SetPoint("TOPLEFT",PAD+(extra%COLS)*step,rareY-head-floor(extra/COLS)*step)
         if hunt then extra=extra+1 end
     end
+    -- The list shows some of them, the count is about all.
+    local listed,index,hidden=P.listed(),{},0
     for i,b in ipairs(list) do
-        local c=calm and cell(i) or cells[i]
+        index[b]=i
+        local route,dead
+        if sample then route,dead=i<=P.main,i<=2 else route,dead=T.onRoute(id,b),T.dead(id,b) end
+        if route and (dead or not b.silent) then total=total+1;if dead then down=down+1 end end
+    end
+    local shown=list
+    if listed then
+        if calm or not P.rows or P.rowsID~=id then P.rows,P.hidden=lines(id,list,sample);P.rowsID=id end
+        shown,hidden=P.rows,P.hidden
+    end
+    for n,b in ipairs(shown) do
+        local i=index[b] or n
+        local c=calm and cell(n) or cells[n]
         if not c then break end
         if calm then
             -- Only while nothing is locked: these buttons are protected.
+            shape(c,listed)
             local k,y=i-1,-TOP
             if i>P.main then k,y=i-1-P.main,rareY-head end
             local px,py=PAD+(k%COLS)*step,y-floor(k/COLS)*step
+            if listed then px,py=6,-TOP-(n-1)*LINE end
             if c.px~=px or c.py~=py then c.px,c.py=px,py;c:ClearAllPoints();c:SetPoint("TOPLEFT",px,py) end
         end
         if calm and (c.boss~=b or c.skull~=skull() or c.sample~=sample) then
@@ -2220,7 +2312,6 @@ function P.refresh()
             spot=not dead and place[b]
         end
         if ForeverQOLDB.bossPanelNumbers==false then spot=nil end
-        if route and (dead or not b.silent) then total=total+1;if dead then down=down+1 end end
         local look=b.npc and display(b.npc)
         local drawn=look and type(SetPortraitTextureFromCreatureDisplayID)=="function" and pcall(SetPortraitTextureFromCreatureDisplayID,c.face,look)
         c.face:SetShown(drawn and true or false);c.initials:SetShown(not drawn);c.initials:SetText(initials(b.name))
@@ -2246,11 +2337,41 @@ function P.refresh()
         elseif route and there then edge(c,.60,.51,.34)
         elseif there then edge(c,.40,.38,.35)
         else edge(c,.27,.27,.28) end
+        if listed then
+            c.halo:Hide();c.label:SetText(b.name)
+            c.bar:SetShown(lead or mine)
+            if lead then c.bar:SetColorTexture(1,.80,.15,1);c.glow:SetColorTexture(1,.80,.25,.16);c.label:SetTextColor(1,.86,.35)
+            elseif mine then c.bar:SetColorTexture(1,.25,.20,1);c.glow:SetColorTexture(1,.25,.20,.13);c.label:SetTextColor(1,.62,.55)
+            else
+                c.glow:SetColorTexture(0,0,0,0)
+                if dead then c.label:SetTextColor(.50,.52,.55) elseif route and there then c.label:SetTextColor(.93,.94,.97) else c.label:SetTextColor(.68,.70,.74) end
+            end
+            c.note:SetText(dead and "" or up and "|cff59ff66is up|r" or not route and (b.optional and "optional" or "skipped") or not there and "no route yet" or spot and "|cffd9b64e"..spot.."|r" or "")
+            -- The portrait is too small here to carry the number as well.
+            c.number:SetText("");c.badge:Hide()
+        end
         if calm then c:Show() end
     end
-    if calm then for i=#list+1,#cells do cells[i]:Hide() end end
+    if calm then for i=#shown+1,#cells do cells[i]:Hide() end end
     extra=#list-P.main+(hunt and 1 or 0)
     local y=extra>0 and rareY-head-math.ceil(extra/COLS)*step or rareY
+    if listed then
+        y=-TOP-#shown*LINE
+        P.head.words:SetText(("%d / %d defeated"):format(down,total));P.head.sign:SetRotation(P.open and -math.pi/2 or 0)
+        local tail=hidden>0 or P.open
+        P.more.words:SetText(P.open and "Show less" or ("%d more"):format(hidden));P.more.sign:SetRotation(P.open and math.pi/2 or -math.pi/2)
+        if calm then
+            P.finder:ClearAllPoints();P.finder:SetPoint("TOPRIGHT",-PAD,-25)
+            P.more:SetShown(tail);P.more:ClearAllPoints();P.more:SetPoint("TOPLEFT",PAD-3,y-2)
+        end
+        if tail then y=y-21 end
+        if calm then
+            rule:ClearAllPoints();rule:SetPoint("TOPLEFT",PAD,y-2);rule:SetPoint("TOPRIGHT",-PAD,y-2)
+            P.numbers(y-2)
+        end
+        y=ForeverQOLDB.bossPanelInfo~=false and y-38 or y-8
+        extra=0
+    end
     if calm then
         rareText:SetShown(extra>0);rareText:ClearAllPoints();rareText:SetPoint("TOPLEFT",PAD,rareY)
         go:SetShown(P.done==true and not T.on)
@@ -2290,7 +2411,7 @@ function P.refresh()
         status.text:SetText(note);status.text:SetTextColor(bad and 1 or light=="wait" and 1 or .72,bad and .55 or light=="wait" and .8 or .78,bad and .42 or light=="wait" and .5 or .86)
     end
     if sample then
-        foot[1][2]:SetText("24:10");foot[2][2]:SetText(("%d / %d"):format(down,total))
+        foot[1][2]:SetText("24:10");foot[2][2]:SetText(listed and "30|cffffd84ag|r" or ("%d / %d"):format(down,total))
         foot[3][2]:SetText("12|cffffd84ag|r 40|cffc8d0dcs|r")
         if calm then frame:SetHeight(-y+21) end
         return
@@ -2303,6 +2424,8 @@ function P.refresh()
     local F=ForeverQOLFarming
     local coins=r and (F and F.worth and F.worth(r) or r.raw)
     foot[3][2]:SetText(type(coins)=="number" and ("%d|cffffd84ag|r %02d|cffc8d0dcs|r"):format(floor(coins/10000),floor(coins/100)%100) or "--")
+    -- Too early in the run one good drop would promise a fortune.
+    if listed then foot[2][2]:SetText(type(coins)=="number" and r.seconds and r.seconds>=60 and ("%d|cffffd84ag|r"):format(floor(coins*3600/r.seconds/10000+.5)) or "--") end
     if calm then frame:SetHeight(-y+21) end
 end
 function P.show(force)
